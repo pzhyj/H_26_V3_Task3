@@ -1,0 +1,46 @@
+# Keil 构建产物
+keil/Objects/
+keil/Listings/
+keil/*.axf
+keil/*.hex
+keil/*.bin
+keil/*.map
+keil/*.htm
+keil/*.lnp
+keil/*.dep
+keil/*.d
+keil/*.o
+keil/*.crf
+keil/*.htm
+keil/build_log.htm
+keil/*.uvguix.*
+
+# GCC / IAR / TI Clang 临时文件
+*.o
+*.obj
+*.elf
+*.map
+*.lst
+*.bak
+
+# SysConfig 临时
+.ti_syscfg_proj/
+*.syscfg.bak
+
+# IDE / 编辑器
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# 调试 / 日志
+*.log
+*.pkl
+*.pickle
+
+# 其它工程副产物
+*.tmp
+*.temp
