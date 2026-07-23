@@ -14,7 +14,7 @@
   - SDK：`D:\ti\mspm0_sdk_2_02_00_05`
   - Keil：`D:\Keil5\UV4`
   - SysConfig：`D:\ti\sysconfig_1.21.1`
-  - 模板参考：`D:\keiltiproject\moban_test`
+  - 模板参考：`D:\keiltiproject\new\empty`
 
 ---
 
@@ -66,6 +66,7 @@
 ## Learning Mode（电赛导向）
 
 用户是**大二电子信息工程本科生**，备战 2026 省赛。在提供帮助时：
+
 - **讲原理 > 给代码**：用 1-2 句话讲清"为什么"
 - **指出踩坑点**：`DL_TimerA_*` vs `DL_TIMER_*`、I2C 死锁、PWM 频率计算
 - **引导式问答**：先讲概念再给代码
