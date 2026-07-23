@@ -27,6 +27,14 @@ keil/*.uvguix.*
 .ti_syscfg_proj/
 *.syscfg.bak
 
+# SysConfig 自动生成的 GCC 工具链辅助文件 (Keil 不用)
+# 由 sysconfig_cli -o . 或 GUI Generate 产生
+device_linker.cmd
+device_linker.lds
+device.cmd.genlibs
+device.lds.genlibs
+device.opt
+
 # IDE / 编辑器
 .vscode/
 .idea/
