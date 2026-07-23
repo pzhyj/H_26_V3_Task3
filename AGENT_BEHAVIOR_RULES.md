@@ -24,18 +24,18 @@
 
 ## 1. 硬件清单（截至 2026-07-23）
 
-| 类别 | 器件 | 备注 |
-|---|---|---|
-| 主控 | 嘉立创 **天猛星 MSPM0G3507** 最小系统板 | ARM Cortex-M0+，TI MSPM0 系列 |
-| 电机 | **MG310 霍尔编码器直流减速电机** × N | 自带霍尔编码器，可测速 |
-| 车轮 | 直径 ≈ **45 mm** | 与电机同轴 |
-| 车架 | 宽 **24 cm** × 长 **32 cm** | 自行搭建 |
-| IMU | 轮趣科技 **MPU6050** | I2C 接口，三轴加速度 + 三轴陀螺仪 |
-| 电源 | **LM2596** 稳压电源模块 | DC-DC 降压，给主控 / 传感器供电 |
-| 调试 | 高速**无线 DAPLink** | SWD 接口，支持无线烧录 |
-| 显示 A | **0.96 寸 OLED** | 通常 I2C，状态 / 调试信息 |
-| 显示 B | **1.8 寸彩色 TFT LCD** | 通常 SPI，图形 / 路径显示 |
-| 巡线 | **八路灰度传感器** | 数字或模拟输出（ADC / GPIO） |
+| 类别   | 器件                                         | 备注                              |
+| ------ | -------------------------------------------- | --------------------------------- |
+| 主控   | 嘉立创**天猛星 MSPM0G3507** 最小系统板 | ARM Cortex-M0+，TI MSPM0 系列     |
+| 电机   | **MG310 霍尔编码器直流减速电机** × N  | 自带霍尔编码器，可测速            |
+| 车轮   | 直径 ≈**45 mm**                       | 与电机同轴                        |
+| 车架   | 宽**24 cm** × 长 **32 cm**      | 自行搭建                          |
+| IMU    | 轮趣科技**MPU6050**                    | I2C 接口，三轴加速度 + 三轴陀螺仪 |
+| 电源   | **LM2596** 稳压电源模块                | DC-DC 降压，给主控 / 传感器供电   |
+| 调试   | 高速**无线 DAPLink**                   | SWD 接口，支持无线烧录            |
+| 显示 A | **0.96 寸 OLED**                       | 通常 I2C，状态 / 调试信息         |
+| 显示 B | **1.8 寸彩色 TFT LCD**                 | 通常 SPI，图形 / 路径显示         |
+| 巡线   | **八路灰度传感器**                     | 数字或模拟输出（ADC / GPIO）      |
 
 > ⚠️ **引脚 / 总线分配一律以 `.syscfg` 为准**。Agent 不允许凭"惯例"猜引脚，必须先看 `.syscfg` 当前配置。
 
@@ -43,13 +43,13 @@
 
 ## 2. 开发环境（绝对路径，不要修改、不要询问）
 
-| 工具 | 路径 |
-|---|---|
-| MSPM0 SDK | `D:\ti\mspm0_sdk_2_02_00_05` |
-| Keil MDK | `D:\Keil5\UV4` |
-| SysConfig GUI | `D:\ti\sysconfig_1.21.1` |
-| 模板工程参考 | `D:\keiltiproject\moban_test`（已配置好的 Keil+SysConfig 模板） |
-| 当前工作项目 | `D:\keiltiproject\new\ModuleTest`（本规则文件所在） |
+| 工具          | 路径                                                              |
+| ------------- | ----------------------------------------------------------------- |
+| MSPM0 SDK     | `D:\ti\mspm0_sdk_2_02_00_05`                                    |
+| Keil MDK      | `D:\Keil5\UV4`                                                  |
+| SysConfig GUI | `D:\ti\sysconfig_1.21.1`                                        |
+| 模板工程参考 | `D:\keiltiproject\new\empty`（**可读不可写**——只允许 read/grep，禁止 write/edit/delete） |
+| 当前工作项目  | `D:\keiltiproject\new\ModuleTest`（本规则文件所在）             |
 
 > ⚠️ 如果发现路径与实际不符，**先停下来告知用户，不要自行更换路径。**
 
@@ -58,12 +58,14 @@
 ## 3. 强制行为准则（每次开工必读）
 
 ### 3.1 开工流程
+
 1. **先完整阅读**本文件（AGENT_BEHAVIOR_RULES.md）
 2. **明确当前任务**属于第 4 节"白名单"中的哪一类
 3. **不在白名单** → **先请示用户**，得到"同意 / 可以 / 干吧"等明确答复再执行
 4. **任务执行完** → 简明汇报结果（一两行即可，不要长篇）
 
 ### 3.2 通用原则
+
 - **简洁优先**：能 1 句说清的不写 3 句
 - **不画蛇添足**：用户没要求的"重构 / 加注释 / 加抽象 / 加配置项"一律不要做
 - **三行相似代码优于过早抽象**
@@ -71,6 +73,7 @@
 - **直接给方案，不要空问**：当需要决策时，**先给出至少 1 个具体推荐方案**，再问
 
 ### 3.3 代码规范
+
 - **C 语言**：使用 TI MSPM0 driverlib 的 `DL_*` 风格 API
   - ✅ `DL_GPIO_init`, `DL_UART_Main_init`, `DL_TimerA_startCounter`
   - ❌ **禁止**用 HAL_*、LL_*、STM32 风格、Arduino 风格、寄存器裸写
@@ -85,6 +88,7 @@
 - **文件组织**：每模块一个 `.c` + `.h` 对，放到 `BSP/<模块名>/` 下；`main.c` 只做初始化调度，不堆业务
 
 ### 3.4 Agent 通信协议
+
 - **回复开头**一句话说本步要做什么
 - **涉及不可逆操作**（删除文件、覆盖文件、烧录、修改链接脚本）→ **二次确认**
 - **不要复述**用户已经说过的话
@@ -94,35 +98,36 @@
 
 ## 4. 白名单（直接执行，不需要单独批准）
 
-| 类别 | 允许的操作 |
-|---|---|
-| 文件读取 | `Read` / `Glob` / `Grep` / `LS` |
-| 文档 | 在项目内**新建** `BSP/`、`Module/`、`Inc/`、`Src/`、`Doc/` 等子目录和说明性 `.md` |
-| 代码 | 新建 / 修改 `.c` / `.h` / `.syscfg`（**仅在用户当前任务范围内**） |
-| 工程 | 修改 Keil `.uvprojx` 中的**文件路径、包含路径、宏定义**（**不删 Group / File**） |
-| 工具链 | 修改 `syscfg_wrapper.bat`、项目内 `.vscode/` 下的配置 |
-| 搜索 | 联网查 TI driverlib API / MSPM0 datasheet / 2024 电赛 H 题资料 |
-| 终端 | `dir` / `ls` / `echo` / `cat` / `where` 等只读操作 |
-| SysConfig | 调用 `syscfg_wrapper.bat` 重新生成 `ti_msp_dl_config.c/h` |
-| Keil | 运行 `Build` / `Rebuild`（不下载、不烧录） |
-| **Git auto-checkpoint** | 改完文件后**必须**调 `scripts/auto_checkpoint.ps1`（详见 §13） |
+| 类别                          | 允许的操作                                                                                          |
+| ----------------------------- | --------------------------------------------------------------------------------------------------- |
+| 文件读取                      | `Read` / `Glob` / `Grep` / `LS`                                                             |
+| 文档                          | 在项目内**新建** `BSP/`、`Module/`、`Inc/`、`Src/`、`Doc/` 等子目录和说明性 `.md` |
+| 代码                          | 新建 / 修改`.c` / `.h` / `.syscfg`（**仅在用户当前任务范围内**）                        |
+| 工程                          | 修改 Keil`.uvprojx` 中的**文件路径、包含路径、宏定义**（**不删 Group / File**）       |
+| 工具链                        | 修改`syscfg_wrapper.bat`、项目内 `.vscode/` 下的配置                                            |
+| 搜索                          | 联网查 TI driverlib API / MSPM0 datasheet / 2024 电赛 H 题资料                                      |
+| 终端                          | `dir` / `ls` / `echo` / `cat` / `where` 等只读操作                                        |
+| SysConfig                     | 调用`syscfg_wrapper.bat` 重新生成 `ti_msp_dl_config.c/h`                                        |
+| Keil                          | 运行`Build` / `Rebuild`（不下载、不烧录）                                                       |
+| **Git auto-checkpoint** | 改完文件后**必须**调 `scripts/auto_checkpoint.ps1`（详见 §13）                             |
 
 ---
 
 ## 5. 黑名单（即使合理也必须先获得用户明确批准）
 
-| 类别 | 禁止的操作 |
-|---|---|
-| 文件删除 | 任何 `Remove-Item` / `del` / `rm`，**包括 -Force** |
-| 工程修改 | 删除 Keil Group、删除 File、删除 Source 路径 |
-| 工具链 | 卸载 / 重装 SDK / Keil / SysConfig / DAPLink 驱动 |
-| 硬件脚本 | 修改 `mspm0g3507.sct`、替换 `startup_*.s` |
-| **烧录** | 任何 Flash Download / DAPLink 写 flash 操作（**编译可以，烧录必须显式确认**） |
-| 全局系统 | 改 Windows 环境变量、注册表、用户级 VSCode / Keil 配置 |
-| 网络写操作 | `git push` 到非本地、`pip install` 全局包、`npm install -g` |
-| 跨项目删除 | 抹除 `D:\keiltiproject` 下**任何不在本项目**内的文件 |
-| 路径 | 修改第 2 节列出的 SDK / Keil / SysConfig 绝对路径 |
-| **Git reset** | 在工作区**不干净**时执行 `git reset --hard`（详见 §12.5 / §13.4） |
+| 类别                | 禁止的操作                                                                          |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| 文件删除            | 任何`Remove-Item` / `del` / `rm`，**包括 -Force**                       |
+| 工程修改            | 删除 Keil Group、删除 File、删除 Source 路径                                        |
+| 工具链              | 卸载 / 重装 SDK / Keil / SysConfig / DAPLink 驱动                                   |
+| 硬件脚本            | 修改`mspm0g3507.sct`、替换 `startup_*.s`                                        |
+| **烧录**      | 任何 Flash Download / DAPLink 写 flash 操作（**编译可以，烧录必须显式确认**） |
+| 全局系统            | 改 Windows 环境变量、注册表、用户级 VSCode / Keil 配置                              |
+| 网络写操作          | `git push` 到非本地、`pip install` 全局包、`npm install -g`                   |
+| 跨项目删除          | 抹除`D:\keiltiproject` 下**任何不在本项目**内的文件                         |
+| **模板工程**        | 修改 `D:\keiltiproject\new\empty` 下的任何文件（**只允许 read/grep**，禁止 write/edit/delete） |
+| 路径                | 修改第 2 节列出的 SDK / Keil / SysConfig 绝对路径                                   |
+| **Git reset** | 在工作区**不干净**时执行 `git reset --hard`（详见 §12.5 / §13.4）         |
 
 ---
 
@@ -175,11 +180,11 @@ D:\keiltiproject\new\ModuleTest\
 
 ## 8. Agent Stack 速查
 
-| Stack | 主 Agent | 副 Agent | 典型用途 |
-|---|---|---|---|
-| A | Claude | DeepSeek | 复杂设计、调试、算法分析 |
-| B | Codex | DeepSeek | 代码补全、批量重构 |
-| C | Trae | MiniMax-M3 | 端到端 IDE 内开发（你正在用的） |
+| Stack | 主 Agent | 副 Agent   | 典型用途                 |
+| ----- | -------- | ---------- | ------------------------ |
+| A     | Claude   | DeepSeek   | 复杂设计、调试、算法分析 |
+| B     | Codex    | DeepSeek   | 代码补全、批量重构       |
+| C     | Trae     | MiniMax-M3 | 端到端 IDE 内开发        |
 
 **所有 Stack 共享本规范**。各 Agent 的入口规则文件（如 `AGENT.md` / `CLAUDE.md` / `.cursorrules`）应只放**对本文件的相对引用** + 精简版摘要，避免规范内容漂移。
 
@@ -188,12 +193,14 @@ D:\keiltiproject\new\ModuleTest\
 ## 9. 学习与成长约定（电赛导向）
 
 针对电赛备赛，Agent 在帮用户时**应当**：
-- **解释原理**：用 1-2 句话讲清"为什么这么写"，而不只是给代码
+
+- **解释原理**：用 1-2 句话讲清"为什么这么写"，而不只是给代码，当用户明确要详细注释时应该解释得更详细（包括参数含义以及怎么调整），必要时可以生成markdown文件方便用户查看
 - **指出踩坑点**：比如 `DL_TimerA_*` 和 `DL_TIMER_*` 哪个是新版、I2C 死锁怎么办、PWM 频率怎么算
 - **引导式问答**：当用户问"怎么写 PID"时，先讲 PID 三参数含义 + 调参顺序，**再**给代码
 - **推荐官方资料**：必要时指向 `D:\ti\mspm0_sdk_2_02_00_05\examples\` 对应例程
 
 针对电赛备赛，Agent **不应当**：
+
 - 直接给完整长代码块而不解释关键点
 - 跳过原理直接上"魔法"代码
 - 在用户没学过的概念上突然堆砌（遇到要先解释）
@@ -215,10 +222,10 @@ D:\keiltiproject\new\ModuleTest\
 
 ## 11. 变更日志
 
-| 日期 | 变更 | 备注 |
-|---|---|---|
-| 2026-07-23 | 初版 | 用户口述 + Agent 整理 |
-| 2026-07-23 | 新增 §12 Git 回退工作流 | 用户要求，配套 AGENT.md §🔄 章节 |
+| 日期       | 变更                         | 备注                                          |
+| ---------- | ---------------------------- | --------------------------------------------- |
+| 2026-07-23 | 初版                         | 用户口述 + Agent 整理                         |
+| 2026-07-23 | 新增 §12 Git 回退工作流     | 用户要求，配套 AGENT.md §🔄 章节             |
 | 2026-07-23 | 新增 §13 自动保存与一键回退 | 用户要求 "Agent 改完自动 commit + 恢复上一版" |
 
 ---
@@ -260,13 +267,14 @@ D:\keiltiproject\new\ModuleTest\
 
 ### 12.3 三种回退方式
 
-| 方式 | 命令 | 范围 | 是否删 commit | 何时用 |
-|---|---|---|---|---|
-| **A. 局部撤销** | `git checkout -- <文件>` | 单文件 | 否 | 还没 `add` / `commit`，只丢工作区改动 |
-| **B. 整体回退** | `git reset --hard HEAD~N` | 全部文件 | 是（reflog 可救） | 已 commit，但 commit 没价值，干净扔掉 |
-| **C. 反向 commit** | `git revert HEAD` | 全部文件 | 否（新增反向 commit） | 已 commit 且想**保留证据**（推荐默认） |
+| 方式                     | 命令                        | 范围     | 是否删 commit         | 何时用                                       |
+| ------------------------ | --------------------------- | -------- | --------------------- | -------------------------------------------- |
+| **A. 局部撤销**    | `git checkout -- <文件>`  | 单文件   | 否                    | 还没`add` / `commit`，只丢工作区改动     |
+| **B. 整体回退**    | `git reset --hard HEAD~N` | 全部文件 | 是（reflog 可救）     | 已 commit，但 commit 没价值，干净扔掉        |
+| **C. 反向 commit** | `git revert HEAD`         | 全部文件 | 否（新增反向 commit） | 已 commit 且想**保留证据**（推荐默认） |
 
 **推荐默认用 C**，因为：
+
 - 历史可追溯（团队协作时最重要）
 - 不会丢 commit（即使回退也留个"撤销"记录）
 - 出问题还能再 revert 一次还原
@@ -322,11 +330,11 @@ git config i18n.logOutputEncoding utf-8
 
 ### 12.7 演示记录（2026-07-23 已验证）
 
-| 方式 | 命令 | 验证结果 |
-|---|---|---|
-| A | `git checkout -- empty.c` | ✅ buggy 代码清除，状态 clean |
-| B | `git reset --hard HEAD~1` | ✅ HEAD 回到 initial commit，AI commit 消失 |
-| C | `git revert HEAD` | ✅ 3 个 commit 保留，新增反向 commit |
+| 方式 | 命令                        | 验证结果                                    |
+| ---- | --------------------------- | ------------------------------------------- |
+| A    | `git checkout -- empty.c` | ✅ buggy 代码清除，状态 clean               |
+| B    | `git reset --hard HEAD~1` | ✅ HEAD 回到 initial commit，AI commit 消失 |
+| C    | `git revert HEAD`         | ✅ 3 个 commit 保留，新增反向 commit        |
 
 ---
 
@@ -365,31 +373,34 @@ git config i18n.logOutputEncoding utf-8
 
 ### 13.2 助手脚本（位于 `scripts/`）
 
-| 脚本 | 何时调用 | 命令 |
-|---|---|---|
-| `auto_checkpoint.ps1` | Agent **每次改完文件**后立即调用（必须） | `powershell -ExecutionPolicy Bypass -File scripts/auto_checkpoint.ps1 -Intent "<意图>"` |
-| `restore_last.ps1` | 用户说触发词后 Agent 调用 | `powershell -ExecutionPolicy Bypass -File scripts/restore_last.ps1 [-N 1] [-All]` |
+| 脚本                    | 何时调用                                      | 命令                                                                                      |
+| ----------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `auto_checkpoint.ps1` | Agent**每次改完文件**后立即调用（必须） | `powershell -ExecutionPolicy Bypass -File scripts/auto_checkpoint.ps1 -Intent "<意图>"` |
+| `restore_last.ps1`    | 用户说触发词后 Agent 调用                     | `powershell -ExecutionPolicy Bypass -File scripts/restore_last.ps1 [-N 1] [-All]`       |
 
 **为什么用 PowerShell 脚本而不是 bash**：
+
 - 项目在 Windows 平台（Keil + PowerShell）
 - PowerShell 的 UTF-8 处理在 Windows 上更可控
 - 不依赖额外工具链
 
 **脚本编码要求**（实测坑）：
+
 - `.ps1` 文件**必须 UTF-8 with BOM**，否则 PowerShell 5 用 GBK 解析，中文报错
 - 写入方式：`[System.IO.File]::WriteAllText($path, $content, (New-Object System.Text.UTF8Encoding $true))`
 
 ### 13.3 触发词 → 命令映射（Agent 必须识别）
 
-| 用户说的话 | Agent 执行 |
-|---|---|
-| "恢复上一版" / "回退一版" / "撤销上次" / "undo" | `restore_last.ps1`（默认 N=1） |
-| "恢复上上一版" / "再回退一次" / "再恢复一版" | `restore_last.ps1 -N 2` |
-| "恢复 3 版" / "回退到第 3 次改动之前" | `restore_last.ps1 -N 3` |
-| "恢复所有 AI 改动" / "回到我自己改的状态" | `restore_last.ps1 -All`（回到第一个非 `auto:` 的 commit） |
-| "回退到某次具体的 commit"（用户提供 hash 或描述） | `git reset --hard <hash>`（执行前先 `git log` 给用户看） |
+| 用户说的话                                        | Agent 执行                                                    |
+| ------------------------------------------------- | ------------------------------------------------------------- |
+| "恢复上一版" / "回退一版" / "撤销上次" / "undo"   | `restore_last.ps1`（默认 N=1）                              |
+| "恢复上上一版" / "再回退一次" / "再恢复一版"      | `restore_last.ps1 -N 2`                                     |
+| "恢复 3 版" / "回退到第 3 次改动之前"             | `restore_last.ps1 -N 3`                                     |
+| "恢复所有 AI 改动" / "回到我自己改的状态"         | `restore_last.ps1 -All`（回到第一个非 `auto:` 的 commit） |
+| "回退到某次具体的 commit"（用户提供 hash 或描述） | `git reset --hard <hash>`（执行前先 `git log` 给用户看）  |
 
 **模糊指令怎么办**：
+
 - 用户说"回退一下"但没指明 N → 默认 N=1，先执行，再问"还要再回退吗？"
 - 用户说"回到最开始" / "回到干净状态" → 用 `-All`
 
@@ -425,12 +436,12 @@ git config i18n.logOutputEncoding utf-8
 
 ### 13.7 演示记录（2026-07-23 已验证）
 
-| 场景 | 命令 | 结果 |
-|---|---|---|
-| Agent 改 empty.c + auto-checkpoint | `auto_checkpoint.ps1 -Intent "测试改动"` | ✅ 新 commit `auto: 测试改动` |
-| 用户说"恢复上一版" | `restore_last.ps1` | ✅ HEAD~1，empty.c 恢复 |
-| 多次 checkpoint 后回退 2 版 | `restore_last.ps1 -N 2` | ✅ HEAD~2 |
-| 回退所有 auto checkpoint | `restore_last.ps1 -All` | ✅ 回到第一个非 auto: commit |
+| 场景                               | 命令                                       | 结果                           |
+| ---------------------------------- | ------------------------------------------ | ------------------------------ |
+| Agent 改 empty.c + auto-checkpoint | `auto_checkpoint.ps1 -Intent "测试改动"` | ✅ 新 commit`auto: 测试改动` |
+| 用户说"恢复上一版"                 | `restore_last.ps1`                       | ✅ HEAD~1，empty.c 恢复        |
+| 多次 checkpoint 后回退 2 版        | `restore_last.ps1 -N 2`                  | ✅ HEAD~2                      |
+| 回退所有 auto checkpoint           | `restore_last.ps1 -All`                  | ✅ 回到第一个非 auto: commit   |
 
 ### 13.8 异常处理
 

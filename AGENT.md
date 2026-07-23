@@ -57,6 +57,7 @@
 - 改 Windows 环境 / 全局配置
 - 跨项目改 `moban_test` 等其他目录
 - **工作区不干净时** `git reset --hard`
+- **修改模板工程** `D:\keiltiproject\new\empty`（**只允许 read/grep**，禁止任何 write/edit/delete）
 
 ---
 
