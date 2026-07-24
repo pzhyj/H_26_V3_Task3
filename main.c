@@ -83,9 +83,9 @@ static uint32_t g_loop_count = 0;
  * ============================================================================
  *
  * 触发源 (共享 GROUP1 中断向量):
- *   PA7  = MPU6050 INT  (下降沿, DMP 数据就绪 @200Hz)
- *   PA27 = 编码器B A相  (双边沿, 右轮脉冲)
- *   PA31 = 编码器A A相  (双边沿, 左轮脉冲)
+ *   PA27 = MPU6050 INT  (下降沿, DMP 数据就绪 @200Hz)
+ *   PA25 = 编码器A A相  (双边沿, 左轮脉冲)
+ *   PA26 = 编码器B A相  (双边沿, 右轮脉冲)
  *
  * 优先级: 高 — 编码器脉冲不可丢失
  */
@@ -95,10 +95,10 @@ void GROUP1_IRQHandler(void)
 
     /* ---- 读取所有已使能的中断挂起状态 ---- */
     pending = DL_GPIO_getEnabledInterruptStatus(GPIOA,
-        DL_GPIO_PIN_7 | ENCODER_A_PIN | ENCODER_B_PIN);
+        MPU6050_INT_PIN_PIN | ENCODER_A_PIN | ENCODER_B_PIN);
 
-    /* ---- PA7: MPU6050 DMP 数据就绪 (下降沿) ---- */
-    if (pending & DL_GPIO_PIN_7) {
+    /* ---- PA27: MPU6050 DMP 数据就绪 (下降沿) ---- */
+    if (pending & MPU6050_INT_PIN_PIN) {
         if (mpu6050_ready) {
             Read_DMP();
             extern float Yaw, Pitch, Roll;
@@ -106,12 +106,12 @@ void GROUP1_IRQHandler(void)
             g_pitch = Pitch;
             g_roll  = Roll;
         }
-        DL_GPIO_clearInterruptStatus(GPIOA, DL_GPIO_PIN_7);
+        DL_GPIO_clearInterruptStatus(GPIOA, MPU6050_INT_PIN_PIN);
     }
 
-    /* ---- PA31: 编码器A A相 (左轮, 双边沿) ---- */
+    /* ---- PA25: 编码器A A相 (左轮, 双边沿) ---- */
     if (pending & ENCODER_A_PIN) {
-        if (DL_GPIO_readPins(GPIOA, DL_GPIO_PIN_28)) {
+        if (DL_GPIO_readPins(GPIOA, ENCODER_A_DIR_PIN)) {
             g_enc_left_pulses--;
         } else {
             g_enc_left_pulses++;
@@ -119,9 +119,9 @@ void GROUP1_IRQHandler(void)
         DL_GPIO_clearInterruptStatus(GPIOA, ENCODER_A_PIN);
     }
 
-    /* ---- PA27: 编码器B A相 (右轮, 双边沿) ---- */
+    /* ---- PA26: 编码器B A相 (右轮, 双边沿) ---- */
     if (pending & ENCODER_B_PIN) {
-        if (DL_GPIO_readPins(GPIOA, DL_GPIO_PIN_26)) {
+        if (DL_GPIO_readPins(GPIOA, ENCODER_B_DIR_PIN)) {
             g_enc_right_pulses--;
         } else {
             g_enc_right_pulses++;

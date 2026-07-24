@@ -54,22 +54,18 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
     DL_GPIO_enableHiZ(GPIO_I2C_0_IOMUX_SDA);
     DL_GPIO_enableHiZ(GPIO_I2C_0_IOMUX_SCL);
 
-    /* ---- UART0 TX/RX (PA10/PA11) ---- */
-    DL_GPIO_initPeripheralOutputFunction(
-        GPIO_UART_0_IOMUX_TX, GPIO_UART_0_IOMUX_TX_FUNC);
-    DL_GPIO_initPeripheralInputFunction(
-        GPIO_UART_0_IOMUX_RX, GPIO_UART_0_IOMUX_RX_FUNC);
+    /* ---- UART0 TX/RX: 已移除 (PA10/PA11 改用于 I2C0) ---- */
 
     /* ---- LED (PB22) ---- */
     DL_GPIO_initDigitalOutput(LEDB_PIN_22_IOMUX);
     DL_GPIO_clearPins(LEDB_PORT, LEDB_PIN_22_PIN);
     DL_GPIO_enableOutput(LEDB_PORT, LEDB_PIN_22_PIN);
 
-    /* ---- MPU6050 INT (PA7, falling edge) ---- */
+    /* ---- MPU6050 INT (PA27, falling edge) ---- */
     DL_GPIO_initDigitalInputFeatures(MPU6050_INT_PIN_IOMUX,
-        DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
+        DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
         DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
-    DL_GPIO_setLowerPinsPolarity(MPU6050_PORT, DL_GPIO_PIN_7_EDGE_FALL);
+    DL_GPIO_setUpperPinsPolarity(MPU6050_PORT, DL_GPIO_PIN_27_EDGE_FALL);
     DL_GPIO_clearInterruptStatus(MPU6050_PORT, MPU6050_INT_PIN_PIN);
     DL_GPIO_enableInterrupt(MPU6050_PORT, MPU6050_INT_PIN_PIN);
 
@@ -113,13 +109,12 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
         DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
         DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
-    /* ---- Hall Encoder (matches reference wiring: PA27=MotorA, PA26=MotorB) ----
-     * Also configure PA31 & PA28 as B-phase direction pins */
+    /* ---- Hall Encoder (新接线: PA25/PA31=左, PA26/PA28=右) ---- */
     DL_GPIO_initDigitalInputFeatures(ENCODER_A_IOMUX,
-        DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
+        DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
         DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
     DL_GPIO_initDigitalInputFeatures(ENCODER_B_IOMUX,
-        DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
+        DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
         DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
     DL_GPIO_initDigitalInputFeatures(ENCODER_A_DIR_IOMUX,
         DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
@@ -128,7 +123,7 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
         DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
         DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
-    /* Both-edge interrupt on encoder A-phase pins (PA27 + PA31 or PA26+PA27) */
+    /* Both-edge interrupt on encoder A-phase pins (PA25 + PA26) */
     DL_GPIO_setUpperPinsPolarity(ENCODER_A_PORT,
         ENCODER_A_PIN_EDGE | ENCODER_B_PIN_EDGE);
     DL_GPIO_clearInterruptStatus(ENCODER_A_PORT,

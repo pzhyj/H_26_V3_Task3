@@ -83,13 +83,13 @@ extern "C" {
 #define I2C_0_INST_INT_IRQN                                        I2C0_INT_IRQn
 #define I2C_0_BUS_SPEED_HZ                                                400000
 #define GPIO_I2C_0_SDA_PORT                                                GPIOA
-#define GPIO_I2C_0_SDA_PIN                                         DL_GPIO_PIN_0
-#define GPIO_I2C_0_IOMUX_SDA                                      (IOMUX_PINCM1)
-#define GPIO_I2C_0_IOMUX_SDA_FUNC                       IOMUX_PINCM1_PF_I2C0_SDA
+#define GPIO_I2C_0_SDA_PIN                                        DL_GPIO_PIN_10
+#define GPIO_I2C_0_IOMUX_SDA                                     (IOMUX_PINCM21)
+#define GPIO_I2C_0_IOMUX_SDA_FUNC                      IOMUX_PINCM21_PF_I2C0_SDA
 #define GPIO_I2C_0_SCL_PORT                                                GPIOA
-#define GPIO_I2C_0_SCL_PIN                                         DL_GPIO_PIN_1
-#define GPIO_I2C_0_IOMUX_SCL                                      (IOMUX_PINCM2)
-#define GPIO_I2C_0_IOMUX_SCL_FUNC                       IOMUX_PINCM2_PF_I2C0_SCL
+#define GPIO_I2C_0_SCL_PIN                                        DL_GPIO_PIN_11
+#define GPIO_I2C_0_IOMUX_SCL                                     (IOMUX_PINCM22)
+#define GPIO_I2C_0_IOMUX_SCL_FUNC                      IOMUX_PINCM22_PF_I2C0_SCL
 
 /* ============================================================================
  *  UART_0 — 调试串口 (UART0, 115200 baud, 8N1)
@@ -118,15 +118,15 @@ extern "C" {
 #define LEDB_PIN_22_IOMUX                                        (IOMUX_PINCM50)
 
 /* ============================================================================
- *  MPU6050 — 陀螺仪中断引脚 (PA7, 下降沿触发, 共享GROUP1)
+ *  MPU6050 — 陀螺仪中断引脚 (PA27, 下降沿触发, 共享GROUP1)
  * ============================================================================ */
 #define MPU6050_PORT                                                     (GPIOA)
-/* PA7 使用的中断资源 */
+/* PA27 使用的中断资源 */
 #define MPU6050_INT_IRQN                                        (GPIOA_INT_IRQn)
 #define MPU6050_INT_IIDX                        (DL_INTERRUPT_GROUP1_IIDX_GPIOA)
-#define MPU6050_INT_PIN_IIDX                                 (DL_GPIO_IIDX_DIO7)
-#define MPU6050_INT_PIN_PIN                                      (DL_GPIO_PIN_7)
-#define MPU6050_INT_PIN_IOMUX                                    (IOMUX_PINCM14)
+#define MPU6050_INT_PIN_IIDX                                (DL_GPIO_IIDX_DIO27)
+#define MPU6050_INT_PIN_PIN                                     (DL_GPIO_PIN_27)
+#define MPU6050_INT_PIN_IOMUX                                   (IOMUX_PINCM60)
 
 /* ============================================================================
  *  GrayS — 八路灰度传感器 (PA14-17, 3-bit MUX + OUT)
@@ -194,30 +194,30 @@ extern "C" {
 /* ============================================================================
  *  ENCODER — MG310 霍尔编码器
  * ============================================================================
- * Motor A (左轮): A相=PA31(脉冲中断), B相=PA28(方向检测)
- * Motor B (右轮): A相=PA27(脉冲中断), B相=PA26(方向检测)
+ * Motor A (左轮): A相=PA25(脉冲中断), B相=PA31(方向检测)
+ * Motor B (右轮): A相=PA26(脉冲中断), B相=PA28(方向检测)
  * 注: A相使用双边沿中断, B相仅读取电平
  */
 #define ENCODER_A_PORT                                                   GPIOA
-#define ENCODER_A_PIN                                            DL_GPIO_PIN_31
-#define ENCODER_A_IOMUX                                          IOMUX_PINCM6
+#define ENCODER_A_PIN                                            DL_GPIO_PIN_25
+#define ENCODER_A_IOMUX                                          IOMUX_PINCM7
 
 #define ENCODER_B_PORT                                                   GPIOA
-#define ENCODER_B_PIN                                            DL_GPIO_PIN_27
-#define ENCODER_B_IOMUX                                         IOMUX_PINCM60
+#define ENCODER_B_PIN                                            DL_GPIO_PIN_26
+#define ENCODER_B_IOMUX                                         IOMUX_PINCM59
 
 /* 方向检测引脚 (B相, 仅读取) */
 #define ENCODER_A_DIR_PORT                                               GPIOA
-#define ENCODER_A_DIR_PIN                                        DL_GPIO_PIN_28
-#define ENCODER_A_DIR_IOMUX                                      IOMUX_PINCM3
+#define ENCODER_A_DIR_PIN                                        DL_GPIO_PIN_31
+#define ENCODER_A_DIR_IOMUX                                      IOMUX_PINCM6
 
 #define ENCODER_B_DIR_PORT                                               GPIOA
-#define ENCODER_B_DIR_PIN                                        DL_GPIO_PIN_26
-#define ENCODER_B_DIR_IOMUX                                     IOMUX_PINCM59
+#define ENCODER_B_DIR_PIN                                        DL_GPIO_PIN_28
+#define ENCODER_B_DIR_IOMUX                                      IOMUX_PINCM3
 
 /* 双边沿中断极性 (用于 DL_GPIO_setUpperPinsPolarity) */
-#define ENCODER_A_PIN_EDGE                           DL_GPIO_PIN_31_EDGE_RISE_FALL
-#define ENCODER_B_PIN_EDGE                           DL_GPIO_PIN_27_EDGE_RISE_FALL
+#define ENCODER_A_PIN_EDGE                           DL_GPIO_PIN_25_EDGE_RISE_FALL
+#define ENCODER_B_PIN_EDGE                           DL_GPIO_PIN_26_EDGE_RISE_FALL
 
 /* clang-format on */
 
