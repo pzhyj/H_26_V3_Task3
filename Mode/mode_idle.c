@@ -17,14 +17,6 @@ extern uint8_t g_last_key_event;  /* main.c, 最近按键事件+1, 0=无 */
 static void _DrawIdleScreen(void)
 {
     char line_buf[9];
-    int16_t rpm_l, rpm_r;
-    int32_t dist_l, dist_r;
-
-    /* 速度估算: PWM / 10 ≈ RPM (粗略) */
-    rpm_l = g_pwm_left / 10;
-    rpm_r = g_pwm_right / 10;
-    dist_l = g_enc_left_pulses * 54 / 100;   /* pulse × 0.544mm ≈ cm */
-    dist_r = g_enc_right_pulses * 54 / 100;
 
     /* 第1行: 模式名 + 运行状态 */
     if (g_emergency_stop) {
@@ -35,29 +27,32 @@ static void _DrawIdleScreen(void)
         LCD_ShowString(0, 0, "M0:IDLE [STOP]  ", BLACK, WHITE);
     }
 
-    /* 第2行: 编码器脉冲 */
-    snprintf(g_lcd_buf, 32, "L_p:%5d R:%5d",
-        (int)g_enc_left_pulses, (int)g_enc_right_pulses);
+    /* 第2行: 编码器脉冲 — 左轮 */
+    snprintf(g_lcd_buf, 32, "EncL:%+5d B:%d",
+        (int)g_enc_left_pulses,
+        DL_GPIO_readPins(GPIOA, DL_GPIO_PIN_28) ? 1 : 0);
     LCD_ShowString(0, 16, g_lcd_buf, BLACK, WHITE);
 
-    /* 第3行: 距离 */
-    snprintf(g_lcd_buf, 32, "Dist L:%3d R:%3d cm",
-        (int)dist_l, (int)dist_r);
+    /* 第3行: 编码器脉冲 — 右轮 */
+    snprintf(g_lcd_buf, 32, "EncR:%+5d B:%d",
+        (int)g_enc_right_pulses,
+        DL_GPIO_readPins(GPIOA, DL_GPIO_PIN_26) ? 1 : 0);
     LCD_ShowString(0, 32, g_lcd_buf, BLACK, WHITE);
 
     /* 第4行: 灰度传感器 */
     Grayscale_Visualize(g_gs_values, line_buf);
-    snprintf(g_lcd_buf, 32, "GS:%s E:%4d", line_buf, (int)g_gs_position);
+    snprintf(g_lcd_buf, 32, "GS:%s P:%4d", line_buf, (int)g_gs_position);
     LCD_ShowString(0, 48, g_lcd_buf, BLACK, WHITE);
 
-    /* 第5行: 陀螺仪 Yaw/Pitch/Roll */
-    snprintf(g_lcd_buf, 32, "Y%+4.0f P%+4.0f R%+4.0f",
-        g_yaw, g_pitch, g_roll);
+    /* 第5行: 陀螺仪 Yaw/Pitch */
+    snprintf(g_lcd_buf, 32, "Y%+5.0f P%+5.0f",
+        g_yaw, g_pitch);
     LCD_ShowString(0, 64, g_lcd_buf, BLACK, WHITE);
 
-    /* 第6行: PWM 输出 */
-    snprintf(g_lcd_buf, 32, "PWM L:%3d R:%3d",
-        (int)g_pwm_left, (int)g_pwm_right);
+    /* 第6行: PWM + 距离 */
+    snprintf(g_lcd_buf, 32, "PWM:%3d/%3d D:%4d",
+        (int)g_pwm_left, (int)g_pwm_right,
+        (int)((g_enc_left_pulses + g_enc_right_pulses) * 54 / 100));
     LCD_ShowString(0, 80, g_lcd_buf, BLACK, WHITE);
 
     /* 第7行: MPU6050 状态 */
