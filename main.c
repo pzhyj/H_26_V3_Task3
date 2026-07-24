@@ -112,9 +112,9 @@ void GROUP1_IRQHandler(void)
     /* ---- PA31: 编码器A A相 (左轮, 双边沿) ---- */
     if (pending & ENCODER_A_PIN) {
         if (DL_GPIO_readPins(GPIOA, DL_GPIO_PIN_28)) {
-            g_enc_left_pulses++;
-        } else {
             g_enc_left_pulses--;
+        } else {
+            g_enc_left_pulses++;
         }
         DL_GPIO_clearInterruptStatus(GPIOA, ENCODER_A_PIN);
     }
@@ -122,9 +122,9 @@ void GROUP1_IRQHandler(void)
     /* ---- PA27: 编码器B A相 (右轮, 双边沿) ---- */
     if (pending & ENCODER_B_PIN) {
         if (DL_GPIO_readPins(GPIOA, DL_GPIO_PIN_26)) {
-            g_enc_right_pulses++;
-        } else {
             g_enc_right_pulses--;
+        } else {
+            g_enc_right_pulses++;
         }
         DL_GPIO_clearInterruptStatus(GPIOA, ENCODER_B_PIN);
     }
