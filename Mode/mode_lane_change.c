@@ -67,7 +67,7 @@ static void update(float dt)
 
     g_elapsed_s += dt;
     Speed_UpdateEncoders(&g_speed_ctrl,
-        g_enc_left_pulses, g_enc_right_pulses, 1, 1);
+        g_enc_left_delta, g_enc_right_delta, 1, 1);
 
     switch (g_phase) {
     case LC_PHASE_CRUISE:

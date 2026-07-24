@@ -59,8 +59,8 @@ static void update(float dt)
     g_elapsed_s += dt;
 
     /* 更新编码器数据到速度控制器 */
-    int32_t left_delta  = g_enc_left_pulses;
-    int32_t right_delta = g_enc_right_pulses;
+    int32_t left_delta  = g_enc_left_delta;
+    int32_t right_delta = g_enc_right_delta;
 
     /* 检测失速 */
     if (left_delta > 0 || right_delta > 0) {

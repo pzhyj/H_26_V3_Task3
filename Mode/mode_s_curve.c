@@ -50,7 +50,7 @@ static void update(float dt)
 
     /* 编码器更新 */
     Speed_UpdateEncoders(&g_speed_ctrl,
-        g_enc_left_pulses, g_enc_right_pulses, 1, 1);
+        g_enc_left_delta, g_enc_right_delta, 1, 1);
 
     /* 转向 PID (灰度线位置) */
     float steer_diff = Steer_Compute(&g_steer_ctrl,

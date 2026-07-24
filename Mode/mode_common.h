@@ -105,6 +105,10 @@ extern float g_roll;
 extern volatile int32_t g_enc_left_pulses;
 extern volatile int32_t g_enc_right_pulses;
 
+/** 编码器增量 (由 main 循环每 10ms 更新, 模式层消费) */
+extern volatile int32_t g_enc_left_delta;
+extern volatile int32_t g_enc_right_delta;
+
 /** 电机当前 PWM */
 extern int16_t g_pwm_left;
 extern int16_t g_pwm_right;

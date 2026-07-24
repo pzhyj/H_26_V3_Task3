@@ -49,7 +49,7 @@ static void update(float dt)
     g_elapsed_s += dt;
 
     Speed_UpdateEncoders(&g_speed_ctrl,
-        g_enc_left_pulses, g_enc_right_pulses, -1, -1);  /* 倒车方向 */
+        g_enc_left_delta, g_enc_right_delta, -1, -1);  /* 倒车方向 */
 
     /* 转向 PID */
     float steer_diff = Steer_Compute(&g_steer_ctrl,

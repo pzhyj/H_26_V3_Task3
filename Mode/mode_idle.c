@@ -29,14 +29,14 @@ static void _DrawIdleScreen(void)
 
     /* 第2行: 编码器脉冲 — 左轮 */
     snprintf(g_lcd_buf, 32, "EncL:%+5d B:%d",
-        (int)g_enc_left_pulses,
-        DL_GPIO_readPins(GPIOA, DL_GPIO_PIN_28) ? 1 : 0);
+        (int)g_enc_left_delta,
+        DL_GPIO_readPins(GPIOA, ENCODER_A_DIR_PIN) ? 1 : 0);
     LCD_ShowString(0, 16, g_lcd_buf, BLACK, WHITE);
 
     /* 第3行: 编码器脉冲 — 右轮 */
     snprintf(g_lcd_buf, 32, "EncR:%+5d B:%d",
-        (int)g_enc_right_pulses,
-        DL_GPIO_readPins(GPIOA, DL_GPIO_PIN_26) ? 1 : 0);
+        (int)g_enc_right_delta,
+        DL_GPIO_readPins(GPIOA, ENCODER_B_DIR_PIN) ? 1 : 0);
     LCD_ShowString(0, 32, g_lcd_buf, BLACK, WHITE);
 
     /* 第4行: 灰度传感器 */
@@ -52,7 +52,7 @@ static void _DrawIdleScreen(void)
     /* 第6行: PWM + 距离 */
     snprintf(g_lcd_buf, 32, "PWM:%3d/%3d D:%4d",
         (int)g_pwm_left, (int)g_pwm_right,
-        (int)((g_enc_left_pulses + g_enc_right_pulses) * 54 / 100));
+        (int)((g_enc_left_delta + g_enc_right_delta) * 54 / 100));
     LCD_ShowString(0, 80, g_lcd_buf, BLACK, WHITE);
 
     /* 第7行: MPU6050 状态 */

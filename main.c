@@ -48,6 +48,10 @@ volatile uint32_t g_sys_time_ms = 0;
 volatile int32_t g_enc_left_pulses  = 0;  /* Motor A / 左轮 */
 volatile int32_t g_enc_right_pulses = 0;  /* Motor B / 右轮 */
 
+/* 编码器增量 (由 main 循环每 10ms 快照, 模式层消费) */
+volatile int32_t g_enc_left_delta  = 0;
+volatile int32_t g_enc_right_delta = 0;
+
 /* MPU6050 DMP 数据就绪标志 */
 extern volatile uint8_t mpu6050_ready;
 
@@ -262,13 +266,16 @@ int main(void)
         /* ---- 1. 传感器采集 ---- */
         Sensor_Update();
 
-        /* ---- 2. 编码器脉冲消费 (原子快照 → 清零) ---- */
+        /* ---- 2. 编码器脉冲消费 (原子快照 → 清零 → 存到 delta) ---- */
         __disable_irq();
         int32_t enc_left  = g_enc_left_pulses;
         int32_t enc_right = g_enc_right_pulses;
         g_enc_left_pulses  = 0;
         g_enc_right_pulses = 0;
         __enable_irq();
+
+        g_enc_left_delta  = enc_left;
+        g_enc_right_delta = enc_right;
 
         /* ---- 3. 按键扫描 ---- */
         KeyEvent key_ev = Key_Scan(&g_key_state, g_sys_time_ms);
