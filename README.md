@@ -1,8 +1,20 @@
-## Example Summary
+# 智能小车 — 2026 电赛备赛项目
 
-Empty project using DriverLib.
-This example shows a basic empty project using DriverLib with just main file
-and SysConfig initialization.
+> 主控：MSPM0G3507（天猛星） | 环境：Keil + SysConfig + TI DriverLib
+
+## 📖 文档索引
+
+| 文档 | 说明 |
+|------|------|
+| [AGENT_BEHAVIOR_RULES.md](./AGENT_BEHAVIOR_RULES.md) | AI Agent 行为规范（宪法） |
+| [CLAUDE.md](./CLAUDE.md) | Claude Code 入口摘要 |
+| [Doc/电气连接.md](./Doc/电气连接.md) | 天猛星开发板硬件电气连接 |
+| [Doc/注意事项.md](./Doc/注意事项.md) | ⚠️ **开发踩坑记录（改代码前必读！）** |
+| [Doc/smart_car_plan.md](./Doc/smart_car_plan.md) | 智能车方案设计 |
+| [Doc/wiring_and_config_table.md](./Doc/wiring_and_config_table.md) | 接线配置表 |
+| [Doc/pin_wiring.md](./Doc/pin_wiring.md) | 引脚接线说明 |
+
+---
 
 ## Peripherals & Pin Assignments
 

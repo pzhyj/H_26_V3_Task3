@@ -1,6 +1,7 @@
 # CLAUDE.md — Claude Code 入口
 
 > 📌 **完整规范**：[`AGENT_BEHAVIOR_RULES.md`](./AGENT_BEHAVIOR_RULES.md)
+> ⚠️ **踩坑记录**：[`Doc/注意事项.md`](./Doc/注意事项.md) — 改代码前必读！
 > **每次开工前必读** `AGENT_BEHAVIOR_RULES.md` 全文。本文件仅为入口摘要。
 
 ---
