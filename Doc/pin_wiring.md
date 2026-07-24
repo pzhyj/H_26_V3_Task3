@@ -147,6 +147,11 @@ PB22 是低电平点亮 （ ti_msp_dl_config.h:114 ）→ clearPins = LED 亮 �
 | Motor A (左轮) | → AO1   | → AO2   | TB6612 A通道 |
 | Motor B (右轮) | → BO1   | → BO2   | TB6612 B通道 |
 
+> ⚠️ **Motor B (右轮) 方向已反转适配:** 实测右轮物理接线方向与左轮相反,
+> 代码在 `motor.c` 的 `Motor_Set_Speed()` 及 `Motor_SelfTest()` 中
+> 交换了 BIN1/BIN2 控制逻辑 (FWD: BIN1=0,BIN2=1)。调用 API 时仍使用
+> `MOTOR_DIR_FWD` / `MOTOR_DIR_REV` 即可, 无需关心底层差异。
+
 **TB6612 控制真值表:**
 
 | IN1 | IN2 | STBY | 结果       |

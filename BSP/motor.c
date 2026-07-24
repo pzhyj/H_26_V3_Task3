@@ -44,6 +44,16 @@
  */
 
 #include "motor.h"
+#include "delay.h"
+
+/* ============================================================================
+ * Motor B 方向反转说明:
+ *   实测发现 Motor B (右轮) 的物理接线与 Motor A 相反。
+ *   Motor A: IN1=1, IN2=0 → 正转(前进)
+ *   Motor B: BIN1=0, BIN2=1 → 正转(前进) — 已反转适配
+ *   代码通过交换 Motor B 的 BIN1/BIN2 控制逻辑来适配, 无需改接线。
+ *   如果将来更换电机或重接线, 可在 Motor_Set_Speed 中恢复标准逻辑。
+ * ============================================================================ */
 
 /* ============================================================================
  *  Motor_Init() — 电机驱动初始化
@@ -85,33 +95,33 @@ void Motor_Init(void)
  *   t~300ms  Motor A 刹车, Motor B 正转 (30% 占空比)
  *   t~600ms  Motor B 刹车, STBY=0
  *
- * 注意: 这里使用 busy-wait 循环（for循环空转）而非 delay_ms()，
- *       因为 SysTick 在自检时尚未初始化完成。
- *       2000000 次空循环 ≈ 300ms @ 32MHz (经验值)
+ * 注意: 现在 SysTick 在 SYSCFG_DL_init() 中已初始化,
+ *       自检使用 delay_ms() 精确延时, 不再依赖 busy-wait。
  */
 void Motor_SelfTest(void)
 {
     uint32_t test_speed = 300;  /* 自检速度: 300/999 ≈ 30% 占空比 (安全低速) */
 
-    /* ---- 阶段1: Motor A 正转约 300ms ---- */
+    /* ---- 阶段1: Motor A 正转约 500ms ---- */
     STBY_OUT(1);                                                  /* 使能 TB6612 */
     AIN1_OUT(1);                                                  /* AIN1=1, AIN2=0 → Motor A 正转 */
     AIN2_OUT(0);
     DL_TimerG_setCaptureCompareValue(
         PWM_MOTOR_INST, test_speed, PWM_MOTOR_CCP0_IDX);         /* PA8 PWM 占空比 = 300/999 */
-    for (volatile uint32_t i = 0; i < 2000000; i++) {}           /* 延时 ~300ms @ 32MHz (busy-wait) */
+    delay_ms(500);                                                /* 转动 500ms, 足够肉眼观察 */
 
     /* 停止 Motor A: 方向刹车 + PWM 清零 */
     AIN1_OUT(0);
     AIN2_OUT(0);
     DL_TimerG_setCaptureCompareValue(PWM_MOTOR_INST, 0, PWM_MOTOR_CCP0_IDX);
 
-    /* ---- 阶段2: Motor B 正转约 300ms ---- */
-    BIN1_OUT(1);                                                  /* BIN1=1, BIN2=0 → Motor B 正转 */
-    BIN2_OUT(0);
+    /* ---- 阶段2: Motor B 正转约 500ms ----
+     * 注意: Motor B 方向已反转 (BIN1=0,BIN2=1=正转), 见文件头注释 */
+    BIN1_OUT(0);                                                  /* BIN1=0, BIN2=1 → Motor B 正转 (已反转) */
+    BIN2_OUT(1);
     DL_TimerG_setCaptureCompareValue(
         PWM_MOTOR_INST, test_speed, PWM_MOTOR_CCP1_IDX);         /* PA9 PWM 占空比 = 300/999 */
-    for (volatile uint32_t i = 0; i < 2000000; i++) {}           /* 延时 ~300ms (busy-wait) */
+    delay_ms(500);                                                /* 转动 500ms, 足够肉眼观察 */
 
     /* 停止 Motor B: 方向刹车 + PWM 清零 */
     BIN1_OUT(0);
@@ -161,15 +171,15 @@ void Motor_Set_Speed(uint32_t speed_a, uint32_t speed_b,
     /* 写入 PWM 比较值 → TIMA0 硬件自动输出对应占空比的方波 */
     DL_TimerG_setCaptureCompareValue(PWM_MOTOR_INST, speed_a, PWM_MOTOR_CCP0_IDX);
 
-    /* ========== Motor B 控制 ========== */
+    /* ========== Motor B 控制 (方向已反转适配, 见文件头注释) ========== */
     if (speed_b > 0) {
         STBY_OUT(1);
         if (dir_b == MOTOR_DIR_FWD) {
-            BIN1_OUT(1);
-            BIN2_OUT(0);
-        } else {
-            BIN1_OUT(0);
+            BIN1_OUT(0);  /* 反转: FWD → BIN1=0, BIN2=1 */
             BIN2_OUT(1);
+        } else {
+            BIN1_OUT(1);  /* 反转: REV → BIN1=1, BIN2=0 */
+            BIN2_OUT(0);
         }
     } else {
         BIN1_OUT(0);
