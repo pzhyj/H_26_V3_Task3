@@ -1,6 +1,6 @@
 /**
  * @file    delay.h
- * @brief   基于 SysTick 的精确延时函数头文件（MSPM0G3507）
+ * @brief   基于 SysTick 的精确延时函数头文件（MSPM0G3507 @ 32MHz）
  *
  * 【延时原理】
  *   利用 ARM Cortex-M0+ 内核自带的 SysTick（系统滴答定时器）24位向下计数器
@@ -8,19 +8,21 @@
  *
  *   SysTick 配置:
  *     - 时钟源: CPUCLK = 32MHz
- *     - 重载值: CPUCLK_FREQ/1e6 = 32
- *     - 分辨率: 1μs (每 32 个 CPU 周期递减一次)
+ *     - 周期: 32000 个 CPUCLK = 1ms (用于 g_sys_time_ms 中断)
+ *     - 分辨率: 1 个 CPUCLK = 31.25ns (用于 delay_us 轮询)
  *     - 计数方式: 从 LOAD 向下递减到 0，然后重新加载
  *
  * 【SysTick 寄存器说明】
- *   SysTick->LOAD  = 重载值（32）
- *   SysTick->VAL   = 当前计数值（从 32 向下递减，到 0 后自动重载）
+ *   SysTick->LOAD  = 重载值 (31999 = 32000-1)
+ *   SysTick->VAL   = 当前计数值（向下递减）
  *   SysTick->CTRL  = 控制寄存器（使能、时钟源、中断使能）
  *
  * 【延时方法: 轮询法 vs 中断法】
  *   本驱动使用轮询法: 在循环中不断读取 SysTick->VAL 并累积已过去的计数，
  *   达到目标计数值后退出。优点是不需要中断，适合裸机简单场景。
  *   缺点是在延时期间 CPU 被完全占用（无法干别的事）。
+ *
+ *   ticks/μs = CPUCLK_FREQ / 1,000,000 = 32
  */
 
 #ifndef _DELAY_H

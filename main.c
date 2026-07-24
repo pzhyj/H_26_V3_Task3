@@ -1,217 +1,310 @@
 /**
  * @file    main.c
- * @brief   智能小车运动控制主程序（编码器闭环 + PID 调速）
- * @author  Agent + 用户协作
- * @date    2026-07-23
- *
- * 【工程目标】
- *   复现 2024 电赛 H 题，实现精确的运动控制。
- *   本版实现六种基本运动原语：
- *     ① 直线行驶（指定距离，编码器闭环）
- *     ② 直角转弯（原地 90°，编码器闭环）
- *     ③ 圆弧行驶（差速转弯）
- *     ④ 匀速行驶（PID 稳速）
- *     ⑤ 变加速变减速直线行驶
- *     ⑥ 原地掉头（180°）
- *
- * 【控制架构】
- *   编码器(GPIO中断) → 脉冲计数 → 速度/位置计算
- *        ↓
- *   PID速度环(100Hz) → PWM → 电机
- *        ↓
- *   运动状态机(ACCEL→CRUISE→DECEL→DONE)
+ * @brief   智能小车主程序 — 2026电赛智能车题目
  *
  * 【硬件平台】
- *   主控: 嘉立创天猛星 MSPM0G3507 (32MHz)
- *   电机: MG310 霍尔编码器直流减速电机 ×2
- *   驱动: TB6612FNG 双路 H 桥
- *   车轮: 直径 45mm, 轮距 240mm
+ *   主控:   MSPM0G3507 (天猛星, 80MHz Cortex-M0+)
+ *   电机:   MG310 × 2 (TB6612FNG 驱动, TIMA0 双路 PWM 10kHz)
+ *   编码器: MG310 霍尔编码器 × 2 (GPIO 双边沿中断)
+ *   灰度:   八路灰度传感器 (3-bit MUX, PA14-17)
+ *   陀螺仪: MPU6050 (I2C0 400kHz + DMP @200Hz)
+ *   LCD:    ST7735S 1.8" TFT (SPI1, 128×160)
+ *   按键:   PB21 (短按=启停, 长按=切模式, 双击=急停)
  *
- * 【引脚速查（完整接线见 Doc/pin_wiring.md）】
- *   电机PWM: PA8(左), PA9(右)
- *   电机方向: PB4-PB7, STBY=PA12
- *   编码器A: A=PA27, B=PA26
- *   编码器B: A=PA31, B=PA28
- *   板载LED: PB22
- *   按键: PB21
+ * 【主循环频率】 100Hz (10ms)
+ * 【LCD刷新频率】 5Hz (200ms)
  *
- * 【编译说明】
- *   Keil MDK, ARMCLANG V6, C99, 需将 BSP/ 和 Module/ 下的 .c 加入工程
+ * 【控制架构】
+ *   三层级联 PID:
+ *     外环: 位置/航向 (编码器/陀螺仪)
+ *     中环: 转向 (灰度线位置)
+ *     内环: 速度 (编码器)
+ *
+ * 【驾驶模式】 (仿C1驾照科目二/科目三)
+ *   M0: 待机调试    M1: 直线行驶    M2: 直角转弯
+ *   M3: 曲线行驶    M4: 倒车入库    M5: 定点停车
+ *   M6: 循迹巡航    M7: 变道超车    M8: 综合路考
  */
 
 #include "ti_msp_dl_config.h"
-#include "BSP/motor.h"
 #include "BSP/delay.h"
+#include "BSP/motor.h"
 #include "BSP/encoder.h"
-#include "Module/pid.h"
-#include "Module/motion.h"
+#include "BSP/lcd_st7735s.h"
+#include "BSP/grayscale.h"
+#include "BSP/mpu6050.h"
+#include "BSP/key.h"
+#include "Mode/mode_manager.h"
+#include "Mode/mode_common.h"
 
 /* ============================================================================
- *  LED 闪烁辅助
+ *  全局变量定义
+ * ============================================================================ */
+
+/* 系统运行时间 (由 SysTick ISR 更新) */
+volatile uint32_t g_sys_time_ms = 0;
+
+/* 编码器脉冲计数器 (由 GROUP1 ISR 更新, main 循环消费后清零) */
+volatile int32_t g_enc_left_pulses  = 0;  /* Motor A / 左轮 */
+volatile int32_t g_enc_right_pulses = 0;  /* Motor B / 右轮 */
+
+/* MPU6050 DMP 数据就绪标志 */
+extern volatile uint8_t mpu6050_ready;
+
+/* 灰度传感器数据缓存 */
+uint16_t g_gs_values[8];
+int16_t  g_gs_position;
+uint8_t  g_gs_line_detected;
+uint8_t  g_gs_line_count;
+static GrayscaleData g_gs_data;
+
+/* MPU6050 姿态角 */
+float g_yaw   = 0.0f;
+float g_pitch = 0.0f;
+float g_roll  = 0.0f;
+
+/* 电机 PWM (调试显示用) */
+int16_t g_pwm_left  = 0;
+int16_t g_pwm_right = 0;
+
+/* 按键状态 */
+static KeyState g_key_state;
+uint8_t g_last_key_event = 0;   /* 最近一次按键事件 (调试用) */
+
+/* 主循环计数器 (用于 LED/LCD 分频) */
+static uint32_t g_loop_count = 0;
+
+/* ============================================================================
+ *  GROUP1 中断服务程序 — GPIOA 共享中断
  * ============================================================================
+ *
+ * 触发源 (共享 GROUP1 中断向量):
+ *   PA7  = MPU6050 INT  (下降沿, DMP 数据就绪 @200Hz)
+ *   PA27 = 编码器B A相  (双边沿, 右轮脉冲)
+ *   PA31 = 编码器A A相  (双边沿, 左轮脉冲)
+ *
+ * 优先级: 高 — 编码器脉冲不可丢失
  */
-static void LED_Blink(uint32_t times, uint32_t period_ms)
+void GROUP1_IRQHandler(void)
 {
-    for (uint32_t i = 0; i < times; i++) {
-        DL_GPIO_setPins(LEDB_PORT, LEDB_PIN_22_PIN);
-        delay_ms(period_ms / 2);
-        DL_GPIO_clearPins(LEDB_PORT, LEDB_PIN_22_PIN);
-        delay_ms(period_ms / 2);
+    uint32_t pending;
+
+    /* ---- 读取所有已使能的中断挂起状态 ---- */
+    pending = DL_GPIO_getEnabledInterruptStatus(GPIOA,
+        DL_GPIO_PIN_7 | ENCODER_A_PIN | ENCODER_B_PIN);
+
+    /* ---- PA7: MPU6050 DMP 数据就绪 (下降沿) ---- */
+    if (pending & DL_GPIO_PIN_7) {
+        if (mpu6050_ready) {
+            Read_DMP();
+            extern float Yaw, Pitch, Roll;
+            g_yaw   = Yaw;
+            g_pitch = Pitch;
+            g_roll  = Roll;
+        }
+        DL_GPIO_clearInterruptStatus(GPIOA, DL_GPIO_PIN_7);
+    }
+
+    /* ---- PA31: 编码器A A相 (左轮, 双边沿) ---- */
+    if (pending & ENCODER_A_PIN) {
+        if (DL_GPIO_readPins(GPIOA, DL_GPIO_PIN_28)) {
+            g_enc_left_pulses++;
+        } else {
+            g_enc_left_pulses--;
+        }
+        DL_GPIO_clearInterruptStatus(GPIOA, ENCODER_A_PIN);
+    }
+
+    /* ---- PA27: 编码器B A相 (右轮, 双边沿) ---- */
+    if (pending & ENCODER_B_PIN) {
+        if (DL_GPIO_readPins(GPIOA, DL_GPIO_PIN_26)) {
+            g_enc_right_pulses++;
+        } else {
+            g_enc_right_pulses--;
+        }
+        DL_GPIO_clearInterruptStatus(GPIOA, ENCODER_B_PIN);
     }
 }
 
 /* ============================================================================
- *  等待运动完成（带超时保护）
+ *  SysTick 中断 — 系统时钟基准
  * ============================================================================
+ * SysTick 周期 = 80000 个 CPUCLK
+ * @80MHz: 溢出时间 = 80000 / 80M = 1ms (1000Hz)
+ * 每中断一次累加 1ms
  */
-static void WaitMotionDone(uint32_t timeout_ms)
+void SysTick_Handler(void)
 {
-    uint32_t waited = 0;
-    while (!Motion_IsDone() && waited < timeout_ms) {
-        Motion_Update(10);
-        delay_ms(10);
-        waited += 10;
-    }
-    if (waited >= timeout_ms) {
-        /* 超时 → 强制停止 */
-        Motion_EmergencyStop();
-    }
+    g_sys_time_ms += 1;
 }
 
 /* ============================================================================
- *  主函数
- * ============================================================================
- */
+ *  传感器数据采集 (每 10ms 调用)
+ * ============================================================================ */
+
+static void Sensor_Update(void)
+{
+    uint8_t i;
+
+    /* 灰度传感器: 读通道 + 算位置 + 滤波 */
+    Grayscale_Update(&g_gs_data);
+    g_gs_position     = g_gs_data.filtered_position;
+    g_gs_line_detected = g_gs_data.line_detected;
+    g_gs_line_count    = g_gs_data.line_count;
+    for (i = 0; i < 8; i++) {
+        g_gs_values[i] = g_gs_data.channel_values[i];
+    }
+
+    /* MPU6050 数据在 GROUP1 ISR (Read_DMP) 中已更新
+     * g_yaw/g_pitch/g_roll 直接可用 */
+}
+
+/* ============================================================================
+ *  初始化
+ * ============================================================================ */
+
+static void System_Init(void)
+{
+    /* ---- 硬件初始化 (SysConfig 生成) ---- */
+    SYSCFG_DL_init();
+
+    /* 调试: PB22 低电平点亮 → clearPins = LED ON
+     * ⚠️ 注意: 电气连接.md 记为"高电平点亮", 但实测代码使用低电平点亮。
+     * 如果 LED 行为异常, 请用万用表确认硬件电路:
+     *   - 若 PB22→R→LED阳极→GND: 高电平点亮 (电气连接.md描述)
+     *   - 若 3V3→R→LED阳极→PB22: 低电平点亮 (当前代码假设) */
+    DL_GPIO_clearPins(LEDB_PORT, LEDB_PIN_22_PIN);   /* LED ON = 步骤1通过 */
+
+    /* ---- LCD 初始化 ---- */
+    LCD_Init();
+    DL_GPIO_setPins(LEDB_PORT, LEDB_PIN_22_PIN);     /* LED OFF = 步骤2通过 */
+    DL_GPIO_enableOutput(LEDB_PORT, LEDB_PIN_22_PIN);
+    LCD_Clear(BLACK);
+    LCD_ShowString(0, 0, "SMART CAR V1.0", WHITE, BLACK);
+    LCD_ShowString(0, 16, "Booting...", WHITE, BLACK);
+    delay_ms(300);
+
+    /* ---- 电机初始化 ---- */
+    Motor_Init();
+    DL_GPIO_clearPins(LEDB_PORT, LEDB_PIN_22_PIN);   /* LED ON = Motor done */
+    LCD_ShowString(0, 32, "Motor: OK", GREEN, BLACK);
+    delay_ms(100);
+
+    /* ---- 编码器初始化 ---- */
+    Encoder_Init();
+    LCD_ShowString(0, 48, "Encoder: OK", GREEN, BLACK);
+    delay_ms(100);
+
+    /* ---- 灰度传感器初始化 ---- */
+    Grayscale_Init();
+    LCD_ShowString(0, 64, "Grayscale: OK", GREEN, BLACK);
+    delay_ms(100);
+
+    /* ---- MPU6050: 暂时跳过，I2C 需要单独调试 ---- */
+    LCD_ShowString(0, 80, "MPU6050: SKIP", YELLOW, BLACK);
+    delay_ms(200);
+
+    /* ---- 按键初始化 ---- */
+    Key_Init(&g_key_state);
+    LCD_ShowString(0, 96, "Key: OK", GREEN, BLACK);
+    delay_ms(100);
+
+    /* ---- 电机自检 ---- */
+    LCD_ShowString(0, 112, "Motor SelfTest...", YELLOW, BLACK);
+    Motor_SelfTest();
+    LCD_ShowString(0, 112, "SelfTest: OK", GREEN, BLACK);
+    delay_ms(300);
+
+    /* ---- 模式管理器 ---- */
+    ModeMgr_Init();
+
+    /* ---- 启动画面 ---- */
+    LCD_Clear(BLACK);
+    LCD_ShowString(0, 32, " SMART CAR V1.0 ", WHITE, BLACK);
+    LCD_ShowString(0, 56, " MSPM0G3507 80MHz", WHITE, BLACK);
+    LCD_ShowString(0, 80, " 8 Mode | 3x PID ", WHITE, BLACK);
+    LCD_ShowString(0, 112, " Press KEY start ", YELLOW, BLACK);
+    delay_ms(1000);
+
+    LCD_Clear(WHITE);
+
+    /* ---- 使能 NVIC 中断 (编码器 + MPU6050 @ GROUP1) ---- */
+    NVIC_EnableIRQ(GPIOA_INT_IRQn);
+
+    /* ---- 使能全局中断 ---- */
+    __enable_irq();
+}
+
+/* ============================================================================
+ *  主循环
+ * ============================================================================ */
+
 int main(void)
 {
-    /* ===================================================================
-     * 阶段1: 硬件初始化
-     * =================================================================== */
-    SYSCFG_DL_init();       /* 电源 → GPIO → 时钟 → SysTick → PWM */
+    uint32_t last_tick_ms;
+    const ModeInterface *mode_if;
 
-    /* 上电指示灯：LED 快闪 3 次表示 MCU 启动正常 */
-    LED_Blink(3, 100);
+    System_Init();
 
-    /* 电机驱动初始化（安全停止态） */
-    Motor_Init();
+    last_tick_ms = g_sys_time_ms;
 
-    /* 编码器初始化（GPIO + 中断） */
-    Encoder_Init();
-
-    /* 运动控制初始化（PID 参数设置） */
-    Motion_Init();
-
-    /* 上电自检：两轮依次短转，确认电机/编码器/驱动正常 */
-    Motor_SelfTest();
-
-    /* 自检通过：LED 常亮 500ms */
-    DL_GPIO_setPins(LEDB_PORT, LEDB_PIN_22_PIN);
-    delay_ms(500);
-    DL_GPIO_clearPins(LEDB_PORT, LEDB_PIN_22_PIN);
-    delay_ms(500);
-
-    /* ===================================================================
-     * 阶段2: 运动序列
-     *
-     *   ┌──────┐  ┌──────┐  ┌──────┐  ┌──────┐  ┌──────┐  ┌──────┐
-     *   │ ①   │→│ ②   │→│ ③   │→│ ④   │→│ ⑤   │→│ ⑥   │
-     *   │直线  │  │左转  │  │圆弧  │  │匀速  │  │变速  │  │掉头  │
-     *   │50cm  │  │90°  │  │R30cm │  │巡航  │  │直线  │  │180° │
-     *   └──────┘  └──────┘  └──────┘  └──────┘  └──────┘  └──────┘
-     *
-     * 重要: 所有距离/角度为理论计算值，实车需要微调。
-     * 编码器: 334 PPR, 车轮周长 141.37mm, 每脉冲 ≈ 0.423mm。
-     * =================================================================== */
-
-    /* ---------------------------------------------------------------
-     *  [1/6] 直线行驶 — 前进 50cm，速度 500 PWM（约中速）
-     *
-     *  目标脉冲: 500mm / 0.423mm = 1182 脉冲
-     *
-     *  预期效果: 小车直线前进约 50cm，PID 修正左右速度偏差
-     * --------------------------------------------------------------- */
-    LED_Blink(1, 200);  /* 1 闪 = 第 1 段开始 */
-    Motion_StartStraight(500.0f, 500, 300);
-    WaitMotionDone(5000);   /* 最长等 5 秒 */
-    delay_ms(500);          /* 段间停顿 */
-
-    /* ---------------------------------------------------------------
-     *  [2/6] 直角转弯 — 原地左转 90°，速度 450 PWM
-     *
-     *  弧长: π × 120mm × 90/360 = 94.2mm
-     *  目标脉冲: 94.2 / 0.423 = 223 脉冲/轮
-     *  左轮反转 + 右轮正转 → 车体逆时针转 90°
-     *
-     *  预期效果: 小车在原地左转约 90°
-     * --------------------------------------------------------------- */
-    LED_Blink(2, 200);  /* 2 闪 = 第 2 段开始 */
-    Motion_StartTurn90(DIR_LEFT, 450);
-    WaitMotionDone(4000);
-    delay_ms(500);
-
-    /* ---------------------------------------------------------------
-     *  [3/6] 圆弧行驶 — 右转半径 30cm，转 90°，外轮速度 500 PWM
-     *
-     *  内/外轮速度比: (300-120)/(300+120) = 0.43
-     *  外轮 (左轮): 500 PWM, 内轮 (右轮): 215 PWM
-     *
-     *  预期效果: 小车沿半径 30cm 的圆弧右转 90°
-     * --------------------------------------------------------------- */
-    LED_Blink(3, 200);  /* 3 闪 = 第 3 段开始 */
-    Motion_StartArc(-300.0f, 90.0f, 500);
-    WaitMotionDone(6000);
-    delay_ms(500);
-
-    /* ---------------------------------------------------------------
-     *  [4/6] 匀速行驶 — 定速巡航 2 秒，速度 400 PWM
-     *
-     *  PID 稳速: 左右轮独立 PID 维持恒定转速
-     *
-     *  预期效果: 小车匀速直线行驶 2 秒
-     * --------------------------------------------------------------- */
-    LED_Blink(4, 200);  /* 4 闪 = 第 4 段开始 */
-    Motion_StartConstSpeed(400, 400, 2000);
-    WaitMotionDone(4000);
-    delay_ms(500);
-
-    /* ---------------------------------------------------------------
-     *  [5/6] 变加速变减速 — 前进 80cm
-     *
-     *  速度曲线: 150 → 800 (加速 500ms) → 巡航 → 800 → 200 (减速 500ms)
-     *
-     *  预期效果: 小车先慢后快再慢，平滑变速
-     * --------------------------------------------------------------- */
-    LED_Blink(5, 200);  /* 5 闪 = 第 5 段开始 */
-    Motion_StartVarSpeed(800.0f, 150, 700, 200, 500, 500);
-    WaitMotionDone(8000);
-    delay_ms(500);
-
-    /* ---------------------------------------------------------------
-     *  [6/6] 原地掉头 — 180° 右转，速度 450 PWM
-     *
-     *  弧长: π × 120mm × 180/360 = 188.5mm
-     *  目标脉冲: 188.5 / 0.423 = 446 脉冲/轮
-     *
-     *  预期效果: 小车原地右转 180°（掉头）
-     * --------------------------------------------------------------- */
-    LED_Blink(6, 200);  /* 6 闪 = 第 6 段开始 */
-    Motion_StartUTurn(DIR_RIGHT, 450);
-    WaitMotionDone(5000);
-    delay_ms(500);
-
-    /* ===================================================================
-     *  全部运动序列完成!
-     * =================================================================== */
-    /* 完成指示: LED 长亮 2 秒 */
-    DL_GPIO_setPins(LEDB_PORT, LEDB_PIN_22_PIN);
-    delay_ms(2000);
-    DL_GPIO_clearPins(LEDB_PORT, LEDB_PIN_22_PIN);
-
-    /* ===================================================================
-     *  空闲循环
-     *  LED 慢闪表示系统正常运行中
-     * =================================================================== */
+    /* ---- 主循环: 等待 SysTick 驱动 10ms 节拍 ---- */
     while (1) {
-        LED_Blink(1, 2000);  /* 每 2 秒闪一下 */
+        uint32_t now_ms = g_sys_time_ms;
+
+        /* 等待下一个 10ms 窗口 */
+        if (now_ms < last_tick_ms + 10) {
+            continue;
+        }
+        float dt = (float)(now_ms - last_tick_ms) / 1000.0f;
+        last_tick_ms = now_ms;
+
+        /* ---- 1. 传感器采集 ---- */
+        Sensor_Update();
+
+        /* ---- 2. 编码器脉冲消费 (原子快照 → 清零) ---- */
+        __disable_irq();
+        int32_t enc_left  = g_enc_left_pulses;
+        int32_t enc_right = g_enc_right_pulses;
+        g_enc_left_pulses  = 0;
+        g_enc_right_pulses = 0;
+        __enable_irq();
+
+        /* ---- 3. 按键扫描 ---- */
+        KeyEvent key_ev = Key_Scan(&g_key_state, g_sys_time_ms);
+
+        /* ---- 4. 按键事件处理 ---- */
+        if (key_ev != KEY_EVENT_NONE) {
+            g_last_key_event = (uint8_t)key_ev + 1;  /* +1 避开 0, 方便区分"无事件" */
+            ModeMgr_HandleKey(key_ev);
+        }
+
+        /* ---- 5. 模式运行 ---- */
+        mode_if = Mode_GetInterface(g_current_mode);
+        if (mode_if && !g_emergency_stop) {
+            mode_if->update(dt);
+            if (mode_if->is_done()) {
+                mode_if->stop();
+                Motor_Stop();
+            }
+        }
+
+        /* ---- 6. LED 指示 ---- */
+        g_loop_count++;
+        if (g_emergency_stop) {
+            DL_GPIO_clearPins(LEDB_PORT, LEDB_PIN_22_PIN);   /* 常亮 */
+        } else if (g_current_mode == MODE_IDLE) {
+            /* 待机慢闪 1Hz */
+            if (g_loop_count % 100 < 50)
+                DL_GPIO_clearPins(LEDB_PORT, LEDB_PIN_22_PIN);
+            else
+                DL_GPIO_setPins(LEDB_PORT, LEDB_PIN_22_PIN);
+        } else {
+            /* 运行快闪 5Hz */
+            if (g_loop_count % 20 < 10)
+                DL_GPIO_clearPins(LEDB_PORT, LEDB_PIN_22_PIN);
+            else
+                DL_GPIO_setPins(LEDB_PORT, LEDB_PIN_22_PIN);
+        }
     }
 }

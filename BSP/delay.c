@@ -1,6 +1,6 @@
 /**
  * @file    delay.c
- * @brief   基于 SysTick 的精确延时函数实现（MSPM0G3507）
+ * @brief   基于 SysTick 的精确延时函数实现（MSPM0G3507 @ 32MHz）
  *
  * 【实现原理详解】
  *   SysTick 是一个 24 位的向下递减计数器，递减到 0 后自动从 LOAD 重新加载。
@@ -10,12 +10,12 @@
  *
  * 【计数器变化示意图】
  *   时间 →
- *   LOAD(32) ─┐                   ┌────────────
- *              │ ↓递减             │ ↑ 重载
- *              │                   │
- *        0 ────┘                   └────────────
+ *   LOAD ──┐                   ┌────────────
+ *           │ ↓递减             │ ↑ 重载
+ *           │                   │
+ *      0 ───┘                   └────────────
  *   读取:    tnow=25              tnow=30
- *   计算:    told-tnow=28-25=3    LOAD-tnow+told=32-30+3=5
+ *   计算:    told-tnow=28-25=3    LOAD-tnow+told
  *
  *   两种情况的计数值计算:
  *     Case A (tnow < told): 计数器正常递减，没有溢出
@@ -24,11 +24,10 @@
  *          消耗计数 = LOAD - tnow + told (重载前剩余的 + 重载后经过的)
  *
  * 【精度分析】
- *   @ 32MHz CPUCLK, LOAD=32:
- *     - 理论分辨率: 1 μs
- *     - 最小可测量间隔: 1/32MHz ≈ 31.25ns
+ *   @ 32MHz CPUCLK:
+ *     - ticks/μs = CPUCLK_FREQ/1e6 = 32
+ *     - 理论分辨率: 1/32MHz ≈ 31.25ns
  *     - 实际精度: 约 ±2μs（含函数调用和 while 循环开销）
- *     - 对延时值 <10μs 的请求精度较差（被开销占主导）
  */
 
 #include "delay.h"
@@ -44,8 +43,7 @@ volatile unsigned int delay_times = 0;
  * @param  __us  延时微秒数
  * @note   算法步骤:
  *          1. 计算目标计数 = __us × (CPUCLK_FREQ / 1,000,000)
- *                          = __us × 32
- *             (因为每个 SysTick 计数 = 1/32MHz × 32 = 1μs)
+ *                          = __us × 32 (因为 CPUCLK_FREQ = 32MHz)
  *          2. 记录当前 SysTick->VAL 作为初始参考点
  *          3. 进入循环，反复读取当前 VAL:
  *             a. 如果 VAL 发生了变化:
@@ -58,7 +56,6 @@ volatile unsigned int delay_times = 0;
  *
  *         初始 tcnt=38 是一个经验补偿值:
  *           用于补偿函数入口到第一个 VAL 读取之间的开销（约1-2μs）。
- *           这个值取决于编译优化级别和实际指令序列。
  *           -O3 优化下通常需要 30~50 的补偿。
  */
 void delay_us(unsigned long __us)
@@ -67,8 +64,8 @@ void delay_us(unsigned long __us)
     uint32_t told, tnow, tcnt = 38; /* 上次VAL, 当前VAL, 累积计数(带入口补偿) */
 
     /* 步骤1: 计算所需的 SysTick 计数值
-     * ticks = 延时微秒数 × (CPU频率 / 1000000)
-     *        = __us × 32  (因为 CPUCLK = 32MHz, LOAD = 32) */
+     * ticks = 延时微秒数 × (CPUCLK_FREQ / 1,000,000)
+     *        = __us × 32  (因为 CPUCLK_FREQ = 32MHz) */
     ticks = __us * (CPUCLK_FREQ / 1000000);
 
     /* 步骤2: 读取当前 SysTick 的 VAL 作为起始参考点 */

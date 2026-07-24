@@ -21,7 +21,7 @@
  *   BIN1    PB6       PINCM23       Motor B 方向控制 IN1
  *   BIN2    PB7       PINCM24       Motor B 方向控制 IN2
  *   STBY    PA12      PINCM34       TB6612 待机控制 (0=待机, 1=工作)
- *   KEY     PB21      PINCM49       用户按键 (0=松开, 1=按下)
+ *   KEY     PB21      PINCM49       用户按键 (内部上拉, 按下=低电平)
  *
  * 【TB6612 控制真值表（单通道）】
  *   IN1  IN2  STBY  PWM   |  输出状态
@@ -141,7 +141,7 @@ void Motor_Stop(void);
 /**
  * @brief  读取按键状态
  * @return 0=按键松开, 1=按键按下
- * @note   按键为外部下拉，按下后接高电平
+ * @note   按键接GND，内部上拉使能，按下=低电平
  */
 uint8_t Key_Is_Pressed(void);
 

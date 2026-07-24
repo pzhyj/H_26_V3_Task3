@@ -50,6 +50,19 @@ Motion_Ctrl_t g_motion;
 /** 减速起始裕量（剩余脉冲低于此比例时进入减速阶段） */
 #define DECEL_RATIO         0.25f
 
+/**
+ * 电机方向镜像标志
+ *
+ * 差速底盘上两个电机通常镜像安装。如果前进时右轮往后转，
+ * 将 MOTOR_B_INVERT 设为 1 即可修正，无需改接线。
+ *
+ * 判断方法：运行自检 (Motor_SelfTest)，观察：
+ *   - Motor A 正转 → 左轮应往前转
+ *   - Motor B 正转 → 右轮应往前转
+ *   如果 Motor B 自检时右轮往后转，设 MOTOR_B_INVERT = 1
+ */
+#define MOTOR_B_INVERT      0   /* 0=正常, 1=右电机方向反转 */
+
 /* ============================================================================
  *  内部函数声明
  * ============================================================================
@@ -79,17 +92,20 @@ void Motion_Init(void)
     g_motion.phase    = PHASE_DONE;
     g_motion.is_done  = true;
 
-    /* 初始化左轮 PID（电机A） */
+    /*
+     * PID 用作速度微调（trim），而非全量输出。
+     * 开环 base_pwm 提供即时响应，PID 在此基础上 ±200 微调。
+     * 这样即使 PID 参数不准，小车也能按开环估计大致运动。
+     */
     PID_Init(&g_motion.pid_left,
-             3.0f, 0.3f, 0.5f,                  /* Kp, Ki, Kd */
-             (float)MIN_EFFECTIVE_PWM,           /* out_min: 低于 80 电机不转 */
-             (float)PWM_MAX);                    /* out_max: 999 */
+             2.0f, 0.15f, 0.3f,                  /* Kp, Ki, Kd（保守值） */
+             -200.0f,                             /* out_min: 最大减速微调 */
+             200.0f);                             /* out_max: 最大加速微调 */
 
-    /* 初始化右轮 PID（电机B） */
     PID_Init(&g_motion.pid_right,
-             3.0f, 0.3f, 0.5f,
-             (float)MIN_EFFECTIVE_PWM,
-             (float)PWM_MAX);
+             2.0f, 0.15f, 0.3f,
+             -200.0f,
+             200.0f);
 }
 
 /* ============================================================================
@@ -150,13 +166,26 @@ void Motion_Update(uint32_t dt_ms)
     switch (g_motion.phase) {
     case PHASE_ACCEL:
     {
-        /* 计算当前应达到的速度（线性加速） */
+        /* 计算当前应达到的速度（线性加速）
+         *
+         * 普通模式: 0 → target_speed（ramp 从静止到巡航）
+         * VAR_SPEED: speed_start → speed_peak（从初速到峰值） */
         float ratio = (float)g_motion.elapsed_ms
                       / (float)g_motion.ramp_time_ms;
         if (ratio > 1.0f) ratio = 1.0f;
 
-        base_pwm_a = (uint32_t)((float)g_motion.target_speed_a * ratio);
-        base_pwm_b = (uint32_t)((float)g_motion.target_speed_b * ratio);
+        if (g_motion.type == MOTION_VAR_SPEED) {
+            /* 变加速: 线性插值 speed_start → speed_peak */
+            base_pwm_a = g_motion.speed_start
+                       + (uint32_t)((float)(g_motion.target_speed_a
+                                  - g_motion.speed_start) * ratio);
+            base_pwm_b = g_motion.speed_start
+                       + (uint32_t)((float)(g_motion.target_speed_b
+                                  - g_motion.speed_start) * ratio);
+        } else {
+            base_pwm_a = (uint32_t)((float)g_motion.target_speed_a * ratio);
+            base_pwm_b = (uint32_t)((float)g_motion.target_speed_b * ratio);
+        }
         if (base_pwm_a < MIN_EFFECTIVE_PWM && ratio > 0.05f)
             base_pwm_a = MIN_EFFECTIVE_PWM;
         if (base_pwm_b < MIN_EFFECTIVE_PWM && ratio > 0.05f)
@@ -202,35 +231,44 @@ void Motion_Update(uint32_t dt_ms)
 
     case PHASE_DECEL:
     {
-        /* 计算减速速度（线性） */
-        int32_t  max_remain;
-        uint32_t decel_elapsed;
-        float    ratio;
+        float ratio;
 
-        /* 以剩余脉冲多的那侧为基准 */
-        max_remain = (remaining_a > remaining_b) ? remaining_a : remaining_b;
-        if (max_remain < 0) max_remain = 0;
-
-        /* 减速阶段的总脉冲预算 */
+        /* 减速阶段的总脉冲预算（25% 距离用于减速） */
         int32_t decel_budget_a = _calc_decel_point(
             abs(g_motion.target_pulses_a), g_motion.target_speed_a);
         int32_t decel_budget_b = _calc_decel_point(
             abs(g_motion.target_pulses_b), g_motion.target_speed_b);
 
+        /*
+         * 计算减速速度：
+         *   普通模式: target_speed → 0（线性减速到停）
+         *   VAR_SPEED: speed_peak → speed_end（减速到终止速度）
+         */
+        uint32_t end_speed_a = 0;
+        uint32_t end_speed_b = 0;
+        if (g_motion.type == MOTION_VAR_SPEED) {
+            end_speed_a = g_motion.speed_end;
+            end_speed_b = g_motion.speed_end;
+        }
+
         if (decel_budget_a > 0 && remaining_a > 0) {
             ratio = (float)remaining_a / (float)decel_budget_a;
             if (ratio > 1.0f) ratio = 1.0f;
-            base_pwm_a = (uint32_t)((float)g_motion.target_speed_a * ratio);
+            base_pwm_a = end_speed_a
+                       + (uint32_t)((float)(g_motion.target_speed_a
+                                      - end_speed_a) * ratio);
         } else {
-            base_pwm_a = 0;
+            base_pwm_a = end_speed_a;
         }
 
         if (decel_budget_b > 0 && remaining_b > 0) {
             ratio = (float)remaining_b / (float)decel_budget_b;
             if (ratio > 1.0f) ratio = 1.0f;
-            base_pwm_b = (uint32_t)((float)g_motion.target_speed_b * ratio);
+            base_pwm_b = end_speed_b
+                       + (uint32_t)((float)(g_motion.target_speed_b
+                                      - end_speed_b) * ratio);
         } else {
-            base_pwm_b = 0;
+            base_pwm_b = end_speed_b;
         }
 
         /* 接近停止点: 速度很低时直接停 */
@@ -272,9 +310,7 @@ void Motion_Update(uint32_t dt_ms)
     switch (g_motion.type) {
     case MOTION_TURN_90:
     case MOTION_U_TURN:
-        /* 原地转向: 左轮反转 + 右轮正转 (左转)
-         *           左轮正转 + 右轮反转 (右转)
-         * 方向由 target_pulses 的符号决定 */
+        /* 原地转向: 方向由 target_pulses 的符号决定 */
         if (g_motion.target_pulses_a < 0)
             dir_a = MOTOR_DIR_REV;
         else
@@ -291,7 +327,6 @@ void Motion_Update(uint32_t dt_ms)
     case MOTION_VAR_SPEED:
     case MOTION_CONST_SPEED:
     default:
-        /* 前进/后退: 用 target_pulses 符号 */
         if (g_motion.target_pulses_a < 0)
             dir_a = MOTOR_DIR_REV;
         if (g_motion.target_pulses_b < 0)
@@ -299,40 +334,74 @@ void Motion_Update(uint32_t dt_ms)
         break;
     }
 
-    /* ---- 步骤4: PID 速度闭环微调 ---- */
-    target_rate_a = (float)g_motion.target_speed_a
-                    * (ENCODER_PPR / 100.0f);  /* 换算为 pulses/10ms 量级 */
-    target_rate_b = (float)g_motion.target_speed_b
-                    * (ENCODER_PPR / 100.0f);
+    /*
+     * 右电机镜像修正：差速底盘两个电机镜像安装，
+     * MOTOR_B_INVERT=1 时右电机方向取反（不改接线，软件修正）。
+     */
+    #if MOTOR_B_INVERT
+        dir_b = (dir_b == MOTOR_DIR_FWD) ? MOTOR_DIR_REV : MOTOR_DIR_FWD;
+    #endif
 
-    /* 实际缩放: 将目标 PWM 映射为等效 pulses/10ms
-     * @max_speed=999 → max_pulses≈18 (full speed ~330RPM)
-     * 所以: target_rate = target_pwm * 18/999 */
-    target_rate_a = target_rate_a * 0.018f;
-    target_rate_b = target_rate_b * 0.018f;
+    /* ---- 步骤4: PID 速度闭环（开环 base + PID trim）----
+     *
+     * 【设计思路】
+     *   base_pwm = 开环前馈（加速斜坡计算出的 PWM），即时响应
+     *   PID trim = 闭环微调（±200 范围），修正负载/电压/个体差异
+     *   final_pwm = base_pwm + pid_trim
+     *
+     * 【目标速率换算】
+     *   电机全速 (PWM=999) ≈ 330 RPM ≈ 18.37 pulses/10ms
+     *   所以: target_rate (pulses/10ms) = base_pwm × 18.37 / 999
+     *                                  ≈ base_pwm × 0.01838
+     */
+    target_rate_a = (float)base_pwm_a * 0.01838f;
+    target_rate_b = (float)base_pwm_b * 0.01838f;
 
+    /*
+     * 实际速率: 取编码器 delta 的绝对值（PID 只关心速度大小）。
+     * 如果编码器方向反了（ENCODER_x_INVERT），在 encoder.c 的 ISR 中修正。
+     */
     actual_rate_a = (float)abs(g_encoder_a.delta_pulses);
     actual_rate_b = (float)abs(g_encoder_b.delta_pulses);
 
-    /* PID 计算（在 base_pwm 基础上微调） */
+    /* PID 计算 trim 值（范围 -200 ~ +200） */
     {
-        float pid_a = PID_Compute(&g_motion.pid_left,
-                                  target_rate_a, actual_rate_a);
-        float pid_b = PID_Compute(&g_motion.pid_right,
-                                  target_rate_b, actual_rate_b);
+        float trim_a = PID_Compute(&g_motion.pid_left,
+                                   target_rate_a, actual_rate_a);
+        float trim_b = PID_Compute(&g_motion.pid_right,
+                                   target_rate_b, actual_rate_b);
 
-        /* PID 输出直接作为 PWM 值，叠加到 base 上做微调 */
-        out_pwm_a = (uint32_t)(pid_a);
-        out_pwm_b = (uint32_t)(pid_b);
+        /*
+         * 叠加: final = base (开环) + trim (闭环微调)
+         * 注意: base_pwm 已经被加速斜坡正确缩放了
+         */
+        int32_t pwm_a = (int32_t)base_pwm_a + (int32_t)trim_a;
+        int32_t pwm_b = (int32_t)base_pwm_b + (int32_t)trim_b;
+
+        /* 钳位到有效范围 [0, PWM_MAX] */
+        if (pwm_a < 0) pwm_a = 0;
+        if (pwm_b < 0) pwm_b = 0;
+        if (pwm_a > (int32_t)PWM_MAX) pwm_a = PWM_MAX;
+        if (pwm_b > (int32_t)PWM_MAX) pwm_b = PWM_MAX;
+
+        /* 太低的速度电机转不动（但允许 0 = 停止） */
+        if (pwm_a > 0 && pwm_a < (int32_t)MIN_EFFECTIVE_PWM)
+            pwm_a = MIN_EFFECTIVE_PWM;
+        if (pwm_b > 0 && pwm_b < (int32_t)MIN_EFFECTIVE_PWM)
+            pwm_b = MIN_EFFECTIVE_PWM;
+
+        out_pwm_a = (uint32_t)pwm_a;
+        out_pwm_b = (uint32_t)pwm_b;
     }
 
-    /* 输出限幅 */
-    if (out_pwm_a > PWM_MAX) out_pwm_a = PWM_MAX;
-    if (out_pwm_b > PWM_MAX) out_pwm_b = PWM_MAX;
-
-    /* 如果 base_pwm 是 0，强制输出 0（停止） */
-    if (base_pwm_a == 0) out_pwm_a = 0;
-    if (base_pwm_b == 0) out_pwm_b = 0;
+    /*
+     * 如果 base_pwm 为 0 且 trim 也很小，强制停止
+     * （防止 PID 残余积分让电机在应该停止时微动）
+     */
+    if (base_pwm_a == 0 && abs(g_encoder_a.delta_pulses) == 0)
+        out_pwm_a = 0;
+    if (base_pwm_b == 0 && abs(g_encoder_b.delta_pulses) == 0)
+        out_pwm_b = 0;
 
     /* ---- 步骤5: 输出到电机 ---- */
     _set_motor_output(out_pwm_a, out_pwm_b, dir_a, dir_b);
@@ -628,8 +697,14 @@ void Motion_StartUTurn(Motion_Dir_t dir, uint32_t speed)
     g_motion.elapsed_ms     = 0;
     g_motion.phase_start_ms = 0;
 
-    g_motion.target_pulses_a = pulses;
-    g_motion.target_pulses_b = pulses;
+    /* 方向编码（同 Turn90: 负=REV, 正=FWD） */
+    if (dir == DIR_LEFT) {
+        g_motion.target_pulses_a = -pulses;   /* 左轮 REV */
+        g_motion.target_pulses_b =  pulses;   /* 右轮 FWD */
+    } else {
+        g_motion.target_pulses_a =  pulses;   /* 左轮 FWD */
+        g_motion.target_pulses_b = -pulses;   /* 右轮 REV */
+    }
     g_motion.target_speed_a  = speed;
     g_motion.target_speed_b  = speed;
     g_motion.cruise_time_ms  = 0;

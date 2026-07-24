@@ -32,7 +32,7 @@
 
 #include "ti_msp_dl_config.h"
 
-int main(void)
+int empty_main(void)
 {
     SYSCFG_DL_init();
 
