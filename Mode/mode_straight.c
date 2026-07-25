@@ -1,15 +1,18 @@
 /**
  * @file    mode_straight.c
- * @brief   M1: 直线行驶 — 纯速度 PID（航向 PID 已禁用）
+ * @brief   M1: 直线行驶 — 速度PID + 编码器航向纠正 (A方案)
  *
- * 当前策略: 仅使用双轮独立速度 PID，
- *   左右轮设相同的目标速度，依赖机械对称性跑直线。
- *   航向 PID 禁用原因: MPU6050 DMP Yaw 会持续漂移（无磁力计），
- *   直接用累积 Yaw 做航向 PID 会越纠越偏。
- *   后续可改为角速率 PID（参考工程已验证）。
+ * 航向纠正原理 (不依赖 MPU6050):
+ *   1. 从编码器差速计算角速率: ω = (vR-vL)/轮距 [rad/s]
+ *   2. P 控制器: 检测到转动 → 反向差速修正
+ *   3. 无漂移: 编码器测的是实际转动, 不积分
  *
- * 控制: Speed PID (双轮独立)
- * 目标: 精确行驶指定距离
+ * MPU6050 中断在 M1 期间关闭:
+ *   - 消除 I2C 与编码器中断竞争 → 丢脉冲从 30% 降到可忽略
+ *   - 航向纠正用编码器, 不需要陀螺仪
+ *
+ * 控制: Speed PID (内环) + 编码器角速率 P (外环)
+ * 目标: 直线行驶指定距离
  */
 
 #include "mode_common.h"
@@ -17,50 +20,66 @@
 #include "../BSP/motor.h"
 #include "../BSP/lcd_st7735s.h"
 #include "../BSP/mpu6050.h"
+#include <math.h>
 
 /* ---- 模式参数 ---- */
 #define STRAIGHT_TARGET_DIST_CM     200.0f
-#define STRAIGHT_TARGET_SPEED_CM_S  40.0f   /* 对齐参考工程 40cm/s */
-#define STRAIGHT_BASE_PWM           600     /* 前馈基准 (0-999 ≈60%占空比) */
+#define STRAIGHT_TARGET_SPEED_CM_S  40.0f
+#define STRAIGHT_BASE_PWM           600
 #define STRAIGHT_TIMEOUT_S          15.0f
 #define STRAIGHT_STALL_MS           500
+
+/* ---- 编码器航向纠正参数 ---- */
+#define TRACK_WIDTH_MM              208.0f
+#define ENC_HEADING_KP              0.1f
+#define ENC_HEADING_MAX_CORRECTION  10.0f
 
 static DualSpeedController g_speed_ctrl;
 static float    g_elapsed_s;
 static int32_t  g_target_distance_mm;
 static uint32_t g_last_encoder_ms;
+static uint8_t  g_done_flag;
+static uint8_t  g_stop_reason;
+static float    g_enc_ang_vel;
 
 static void init(void)
 {
     char buf[32];
 
-    /* 速度控制器 — 纯速度 PID, 不依赖航向 */
     Speed_Init(&g_speed_ctrl, STRAIGHT_BASE_PWM);
     Speed_SetTarget(&g_speed_ctrl, STRAIGHT_TARGET_SPEED_CM_S);
     Speed_ResetDistance(&g_speed_ctrl);
 
-    g_elapsed_s         = 0.0f;
+    g_elapsed_s          = 0.0f;
     g_target_distance_mm = (int32_t)(STRAIGHT_TARGET_DIST_CM * 10.0f);
-    g_last_encoder_ms   = g_sys_time_ms;
+    g_last_encoder_ms    = g_sys_time_ms;
+    g_done_flag          = 0;
+    g_enc_ang_vel        = 0.0f;
 
-    /* LCD 标题 */
+    /* 关闭 MPU6050 中断 — 编码器航向纠正不需要陀螺仪,
+     * 消除 I2C 竞争 → 编码器脉冲不丢失 */
+    DL_GPIO_clearInterruptStatus(GPIOA, MPU6050_INT_PIN_PIN);
+    DL_GPIO_disableInterrupt(GPIOA, MPU6050_INT_PIN_PIN);
+
     LCD_Clear(WHITE);
     LCD_ShowString(0, 0, "M1:STRAIGHT   [▶]", BLACK, WHITE);
     snprintf(buf, 32, "Tgt: %dcm %dcm/s ",
         (int)STRAIGHT_TARGET_DIST_CM, (int)STRAIGHT_TARGET_SPEED_CM_S);
     LCD_ShowString(0, 16, buf, BLACK, WHITE);
     LCD_ShowString(0, 112, "[SHORT]=STOP     ", BLACK, WHITE);
-    LCD_ShowString(0, 144, "SPEED ONLY (NO YAW)", GRAY, WHITE);
+    LCD_ShowString(0, 144, "ENC HDG (NO MPU) ", GRAY, WHITE);
 }
 
 static void update(float dt)
 {
+    if (g_done_flag) { Motor_Stop(); return; }
+
     char buf[32];
     int16_t pwm_a, pwm_b;
 
     g_elapsed_s += dt;
 
-    /* 编码器 → 速度控制器 */
+    /* ---- 1. 编码器 → 速度控制器 ---- */
     int32_t left_delta  = g_enc_left_delta;
     int32_t right_delta = g_enc_right_delta;
 
@@ -70,21 +89,42 @@ static void update(float dt)
 
     Speed_UpdateEncoders(&g_speed_ctrl, left_delta, right_delta, 1, 1);
 
-    /* 纯速度 PID — 无航向修正, 左右轮同目标速度 */
+    /* ---- 2. 编码器航向纠正 ----
+     * 原理: ω = (vR - vL) / 轮距
+     *   vR > vL → 车左转 → ω > 0
+     *   P 纠正: 左轮加速, 右轮减速 → 抵消转动 */
     float base_speed = STRAIGHT_TARGET_SPEED_CM_S;
-    Speed_SetDifferential(&g_speed_ctrl, base_speed, base_speed);
+    float vL = (float)Speed_GetLeftSpeed_x10(&g_speed_ctrl) / 10.0f;
+    float vR = (float)Speed_GetRightSpeed_x10(&g_speed_ctrl) / 10.0f;
+    float v_diff_mm_s = (vR - vL) * 10.0f;
+    float ang_vel_deg_s = v_diff_mm_s / TRACK_WIDTH_MM * 57.29578f;
 
-    /* 速度 PID */
+    float correction = ENC_HEADING_KP * ang_vel_deg_s;
+    if (correction >  ENC_HEADING_MAX_CORRECTION) correction =  ENC_HEADING_MAX_CORRECTION;
+    if (correction < -ENC_HEADING_MAX_CORRECTION) correction = -ENC_HEADING_MAX_CORRECTION;
+
+    g_enc_ang_vel = ang_vel_deg_s;
+
+    float left_target  = base_speed + correction;
+    float right_target = base_speed - correction;
+    if (left_target  < 5.0f)  left_target  = 5.0f;
+    if (right_target < 5.0f)  right_target = 5.0f;
+    if (left_target  > 50.0f) left_target  = 50.0f;
+    if (right_target > 50.0f) right_target = 50.0f;
+
+    Speed_SetDifferential(&g_speed_ctrl, left_target, right_target);
+
+    /* ---- 3. 速度 PID ---- */
     Speed_ControlUpdate(&g_speed_ctrl, dt, &pwm_a, &pwm_b);
 
-    /* 驱动电机 */
+    /* ---- 4. 驱动电机 ---- */
     if (!g_emergency_stop) {
         Motor_Set_Speed(pwm_a, pwm_b, MOTOR_DIR_FWD, MOTOR_DIR_FWD);
         g_pwm_left  = pwm_a;
         g_pwm_right = pwm_b;
     }
 
-    /* LCD 刷新 (每 200ms) */
+    /* ---- 5. LCD 刷新 (每 200ms) ---- */
     static uint8_t lcd_tick = 0;
     if (++lcd_tick >= 20) {
         lcd_tick = 0;
@@ -99,15 +139,14 @@ static void update(float dt)
         LCD_ShowString(0, 48, buf, BLACK, WHITE);
 
         snprintf(buf, 32, "Spd %.0f/%.0f cm/s ",
-            Speed_GetLeftSpeed_x10(&g_speed_ctrl) / 10.0f,
-            Speed_GetRightSpeed_x10(&g_speed_ctrl) / 10.0f);
+            vL, vR);
         LCD_ShowString(0, 64, buf, BLACK, WHITE);
 
-        snprintf(buf, 32, "T:%.1fs           ", g_elapsed_s);
+        snprintf(buf, 32, "AngVel %+5.1f deg/s", g_enc_ang_vel);
         LCD_ShowString(0, 80, buf, BLACK, WHITE);
 
-        snprintf(buf, 32, "Yaw:%.0f (Disp)    ", g_yaw);
-        LCD_ShowString(0, 96, buf, GRAY, WHITE);
+        snprintf(buf, 32, "Corr %+5.1f cm/s  ", correction);
+        LCD_ShowString(0, 96, buf, BLACK, WHITE);
     }
 }
 
@@ -115,23 +154,40 @@ static uint8_t is_done(void)
 {
     int32_t dist_mm = Speed_GetAverageDistance(&g_speed_ctrl);
 
-    if (dist_mm >= g_target_distance_mm)   return 1;
-    if (g_elapsed_s > STRAIGHT_TIMEOUT_S) return 1;
-
-    /* 失速保护 */
+    if (dist_mm >= g_target_distance_mm)   { g_stop_reason = 0; return 1; }
+    if (g_elapsed_s > STRAIGHT_TIMEOUT_S)  { g_stop_reason = 1; return 1; }
     if (g_sys_time_ms - g_last_encoder_ms > STRAIGHT_STALL_MS)
-        return 1;
-
+                                           { g_stop_reason = 2; return 1; }
     return 0;
 }
 
 static void stop(void)
 {
+    char buf[32];
+    int32_t dist_mm;
+
+    g_done_flag = 1;
     Speed_Stop(&g_speed_ctrl);
     Motor_Stop();
     g_pwm_left  = 0;
     g_pwm_right = 0;
-    LCD_ShowString(0, 144, "M1: DONE / STOP ", BLACK, WHITE);
+
+    /* 恢复 MPU6050 中断 */
+    DL_GPIO_enableInterrupt(GPIOA, MPU6050_INT_PIN_PIN);
+
+    dist_mm = Speed_GetAverageDistance(&g_speed_ctrl);
+    snprintf(buf, 32, "Dist: %3d/%3d cm  ",
+        (int)(dist_mm / 10), (int)STRAIGHT_TARGET_DIST_CM);
+    LCD_ShowString(0, 32, buf, BLACK, WHITE);
+
+    switch (g_stop_reason) {
+        case 0: snprintf(buf, 32, "STOP: DIST OK      "); break;
+        case 1: snprintf(buf, 32, "STOP: TIMEOUT!     "); break;
+        case 2: snprintf(buf, 32, "STOP: STALL!       "); break;
+        default:snprintf(buf, 32, "STOP: ???          "); break;
+    }
+    LCD_ShowString(0, 144, buf,
+        (g_stop_reason == 0) ? GREEN : RED, WHITE);
 }
 
 const ModeInterface mode_straight = {

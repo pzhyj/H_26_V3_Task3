@@ -97,7 +97,23 @@ void GROUP1_IRQHandler(void)
     pending = DL_GPIO_getEnabledInterruptStatus(GPIOA,
         MPU6050_INT_PIN_PIN | ENCODER_A_PIN | ENCODER_B_PIN);
 
-    /* ---- PA27: MPU6050 DMP 数据就绪 (下降沿) ---- */
+    /* ---- 编码器优先 (快速路径): 必须在 Read_DMP 之前处理 ----
+     * ⚠️ Read_DMP 通过 I2C 读取 DMP FIFO, 耗时较长。
+     *   编码器双边沿中断频率可达数 kHz, 若等 MPU6050 处理完
+     *   再清编码器标志, 中间的边沿事件会被 lost。
+     *   因此编码器+1和清标志必须紧跟在 pending 读取之后,
+     *   窗口尽量短, 减少丢脉冲。                          ---- */
+    if (pending & ENCODER_A_PIN) {
+        g_enc_left_pulses++;
+        DL_GPIO_clearInterruptStatus(GPIOA, ENCODER_A_PIN);
+    }
+
+    if (pending & ENCODER_B_PIN) {
+        g_enc_right_pulses++;
+        DL_GPIO_clearInterruptStatus(GPIOA, ENCODER_B_PIN);
+    }
+
+    /* ---- PA27: MPU6050 DMP 数据就绪 (下降沿, 慢速路径) ---- */
     if (pending & MPU6050_INT_PIN_PIN) {
         if (mpu6050_ready) {
             Read_DMP();
@@ -107,18 +123,6 @@ void GROUP1_IRQHandler(void)
             g_roll  = Roll;
         }
         DL_GPIO_clearInterruptStatus(GPIOA, MPU6050_INT_PIN_PIN);
-    }
-
-    /* ---- PA25: 编码器A A相 (左轮) — 双边沿, 仅计数, 不判向 ---- */
-    if (pending & ENCODER_A_PIN) {
-        g_enc_left_pulses++;
-        DL_GPIO_clearInterruptStatus(GPIOA, ENCODER_A_PIN);
-    }
-
-    /* ---- PA26: 编码器B A相 (右轮) — 双边沿, 仅计数, 不判向 ---- */
-    if (pending & ENCODER_B_PIN) {
-        g_enc_right_pulses++;
-        DL_GPIO_clearInterruptStatus(GPIOA, ENCODER_B_PIN);
     }
 }
 
