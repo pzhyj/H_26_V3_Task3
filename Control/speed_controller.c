@@ -55,8 +55,8 @@ static void _UpdateOneSpeed(SpeedController *sc, int32_t pulses, int16_t dir)
     /* 累计脉冲 */
     sc->pulse_count += pulses;
 
-    /* 累加距离 */
-    sc->total_distance_mm += (int32_t)(pulses * ENCODER_MM_PER_PULSE);
+    /* 累加距离 (浮点累加, 避免整数截断) */
+    sc->total_distance_mm += (float)pulses * ENCODER_MM_PER_PULSE;
 }
 
 /* ---- 单轮 PID 控制更新 ---- */
@@ -186,17 +186,17 @@ void Speed_ResetDistance(DualSpeedController *sc)
 
 int32_t Speed_GetLeftDistance(const DualSpeedController *sc)
 {
-    return sc->left.total_distance_mm;
+    return (int32_t)sc->left.total_distance_mm;
 }
 
 int32_t Speed_GetRightDistance(const DualSpeedController *sc)
 {
-    return sc->right.total_distance_mm;
+    return (int32_t)sc->right.total_distance_mm;
 }
 
 int32_t Speed_GetAverageDistance(const DualSpeedController *sc)
 {
-    return (sc->left.total_distance_mm + sc->right.total_distance_mm) / 2;
+    return (int32_t)((sc->left.total_distance_mm + sc->right.total_distance_mm) * 0.5f);
 }
 
 int16_t Speed_GetLeftSpeed_x10(const DualSpeedController *sc)

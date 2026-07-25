@@ -3,8 +3,8 @@
  * @brief   MG310 霍尔编码器驱动 — GPIO 中断脉冲计数
  *
  * 【引脚映射 (与 ti_msp_dl_config.h 一致)】
- *   Motor A (左轮): A相=PA31(BOTH边沿中断), B相=PA28(方向检测, 只读)
- *   Motor B (右轮): A相=PA27(BOTH边沿中断), B相=PA26(方向检测, 只读)
+ *   Motor A (左轮): A相=PA25(双边沿中断), B相=PA31(方向检测, 只读)
+ *   Motor B (右轮): A相=PA26(双边沿中断), B相=PA28(方向检测, 只读)
  *
  * 【注意】GPIO 初始化在 ti_msp_dl_config.c 中完成。
  *   ISR (GROUP1_IRQHandler) 在 main.c 中统一处理。
@@ -22,17 +22,17 @@ extern "C" {
 #endif
 
 /* 引脚宏直接使用 ti_msp_dl_config.h 中的定义:
- *   ENCODER_A_PORT (GPIOA), ENCODER_A_PIN (DL_GPIO_PIN_31) — 左轮 A相=PA31
- *   ENCODER_B_PORT (GPIOA), ENCODER_B_PIN (DL_GPIO_PIN_27) — 右轮 A相=PA27
- *   ENCODER_A_DIR_PORT (GPIOA), ENCODER_A_DIR_PIN (DL_GPIO_PIN_28) — 左轮 B相
- *   ENCODER_B_DIR_PORT (GPIOA), ENCODER_B_DIR_PIN (DL_GPIO_PIN_26) — 右轮 B相
+ *   ENCODER_A_PORT (GPIOA), ENCODER_A_PIN (DL_GPIO_PIN_25) — 左轮 A相=PA25
+ *   ENCODER_B_PORT (GPIOA), ENCODER_B_PIN (DL_GPIO_PIN_26) — 右轮 A相=PA26
+ *   ENCODER_A_DIR_PORT (GPIOA), ENCODER_A_DIR_PIN (DL_GPIO_PIN_31) — 左轮 B相=PA31
+ *   ENCODER_B_DIR_PORT (GPIOA), ENCODER_B_DIR_PIN (DL_GPIO_PIN_28) — 右轮 B相=PA28
  */
 
 /* ---- 物理参数 ---- */
-#define WHEEL_DIAMETER_MM      45.0f
-#define WHEEL_CIRCUMFERENCE_MM 141.37f
-#define ENCODER_PPR            260       /* 单相单边沿: 13PPR×20=260 */
-#define ENCODER_MM_PER_PULSE   0.544f    /* 141.37/260 */
+#define WHEEL_DIAMETER_MM      48.0f
+#define WHEEL_CIRCUMFERENCE_MM 150.80f   /* π×48 */
+#define ENCODER_PPR            520       /* 双边沿计数: 13PPR×20减速比×2边沿=520 */
+#define ENCODER_MM_PER_PULSE   0.290f    /* 150.80/520 */
 #define TRACK_WIDTH_MM         240.0f    /* 左右轮中心间距 */
 
 /* ---- 数据结构 ---- */

@@ -22,6 +22,7 @@ extern "C" {
 #define GREEN   LCD_COLOR_GREEN
 #define BLUE    LCD_COLOR_BLUE
 #define YELLOW  LCD_COLOR_YELLOW
+#define GRAY    0x8410        /* 50%灰 (RGB565: R=16,G=32,B=16) */
 
 /* ============================================================================
  *  模式枚举
@@ -30,14 +31,7 @@ extern "C" {
 typedef enum {
     MODE_IDLE          = 0,   /**< M0: 待机调试 */
     MODE_STRAIGHT      = 1,   /**< M1: 直线行驶 (科目二) */
-    MODE_RIGHT_ANGLE   = 2,   /**< M2: 直角转弯 (科目二) */
-    MODE_S_CURVE       = 3,   /**< M3: S弯曲线行驶 (科目二) */
-    MODE_REVERSE_PARK  = 4,   /**< M4: 倒车入库 (科目二) */
-    MODE_PRECISE_STOP  = 5,   /**< M5: 定点停车 (科目二) */
-    MODE_LINE_TRACK    = 6,   /**< M6: 循迹巡航 (科目三) */
-    MODE_LANE_CHANGE   = 7,   /**< M7: 变道超车 (科目三) */
-    MODE_COMBINED      = 8,   /**< M8: 综合路考 (科目二+三) */
-    MODE_COUNT         = 9,   /**< 模式总数 */
+    MODE_COUNT         = 2,   /**< 模式总数 (暂时只开放M0/M1) */
 } ModeID;
 
 /* ============================================================================

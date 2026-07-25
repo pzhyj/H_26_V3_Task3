@@ -109,23 +109,15 @@ void GROUP1_IRQHandler(void)
         DL_GPIO_clearInterruptStatus(GPIOA, MPU6050_INT_PIN_PIN);
     }
 
-    /* ---- PA25: 编码器A A相 (左轮, 双边沿) ---- */
+    /* ---- PA25: 编码器A A相 (左轮) — 双边沿, 仅计数, 不判向 ---- */
     if (pending & ENCODER_A_PIN) {
-        if (DL_GPIO_readPins(GPIOA, ENCODER_A_DIR_PIN)) {
-            g_enc_left_pulses--;
-        } else {
-            g_enc_left_pulses++;
-        }
+        g_enc_left_pulses++;
         DL_GPIO_clearInterruptStatus(GPIOA, ENCODER_A_PIN);
     }
 
-    /* ---- PA26: 编码器B A相 (右轮, 双边沿) ---- */
+    /* ---- PA26: 编码器B A相 (右轮) — 双边沿, 仅计数, 不判向 ---- */
     if (pending & ENCODER_B_PIN) {
-        if (DL_GPIO_readPins(GPIOA, ENCODER_B_DIR_PIN)) {
-            g_enc_right_pulses--;
-        } else {
-            g_enc_right_pulses++;
-        }
+        g_enc_right_pulses++;
         DL_GPIO_clearInterruptStatus(GPIOA, ENCODER_B_PIN);
     }
 }
@@ -204,8 +196,14 @@ static void System_Init(void)
     LCD_ShowString(0, 64, "Grayscale: OK", GREEN, BLACK);
     delay_ms(100);
 
-    /* ---- MPU6050: 暂时跳过，I2C 需要单独调试 ---- */
-    LCD_ShowString(0, 80, "MPU6050: SKIP", YELLOW, BLACK);
+    /* ---- MPU6050 初始化 (I2C0 PA10/PA11, INT PA27) ---- */
+    MPU6050_initialize();
+    DMP_Init();
+    if (mpu6050_ready) {
+        LCD_ShowString(0, 80, "MPU6050: OK", GREEN, BLACK);
+    } else {
+        LCD_ShowString(0, 80, "MPU6050: NO DMP", YELLOW, BLACK);
+    }
     delay_ms(200);
 
     /* ---- 按键初始化 ---- */

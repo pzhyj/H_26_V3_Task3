@@ -200,7 +200,7 @@ extern "C" {
  */
 #define ENCODER_A_PORT                                                   GPIOA
 #define ENCODER_A_PIN                                            DL_GPIO_PIN_25
-#define ENCODER_A_IOMUX                                          IOMUX_PINCM7
+#define ENCODER_A_IOMUX                                          IOMUX_PINCM55
 
 #define ENCODER_B_PORT                                                   GPIOA
 #define ENCODER_B_PIN                                            DL_GPIO_PIN_26

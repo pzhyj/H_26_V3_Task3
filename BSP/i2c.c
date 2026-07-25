@@ -6,7 +6,7 @@
  * 通过 IICInterface_t 结构体注册回调函数, 实现驱动解耦。
  *
  * I2C 参数:
- *   - 实例: I2C0 (PA0=SDA, PA1=SCL)
+ *   - 实例: I2C0 (PA10=SDA, PA11=SCL)
  *   - 速率: 400kHz (Fast Mode)
  *   - 时钟: BUSCLK (32MHz)
  *   - 超时: 10ms (含 SDA 解锁恢复机制)
@@ -101,8 +101,17 @@ int mspm0_i2c_write(unsigned char slave_addr,
     DL_I2C_transmitControllerData(I2C_0_INST, reg_addr);
     DL_I2C_clearInterruptStatus(I2C_0_INST, DL_I2C_INTERRUPT_CONTROLLER_TX_DONE);
 
-    /* 等待总线空闲 */
-    while (!(DL_I2C_getControllerStatus(I2C_0_INST) & DL_I2C_CONTROLLER_STATUS_IDLE));
+    /* 等待总线空闲 (带超时保护) */
+    {
+        unsigned long idle_start;
+        mspm0_get_clock_ms(&idle_start);
+        while (!(DL_I2C_getControllerStatus(I2C_0_INST) & DL_I2C_CONTROLLER_STATUS_IDLE)) {
+            mspm0_get_clock_ms(&cur);
+            if (cur >= idle_start + I2C_TIMEOUT_MS) {
+                return -1;
+            }
+        }
+    }
 
     /* 启动传输: 设备地址 + 数据 */
     DL_I2C_startControllerTransfer(I2C_0_INST, slave_addr,
@@ -144,7 +153,17 @@ int mspm0_i2c_read(unsigned char slave_addr,
     I2C_0_INST->MASTER.MCTR = I2C_MCTR_RD_ON_TXEMPTY_ENABLE;
     DL_I2C_clearInterruptStatus(I2C_0_INST, DL_I2C_INTERRUPT_CONTROLLER_RX_DONE);
 
-    while (!(DL_I2C_getControllerStatus(I2C_0_INST) & DL_I2C_CONTROLLER_STATUS_IDLE));
+    /* 等待总线空闲 (带超时保护) */
+    {
+        unsigned long idle_start;
+        mspm0_get_clock_ms(&idle_start);
+        while (!(DL_I2C_getControllerStatus(I2C_0_INST) & DL_I2C_CONTROLLER_STATUS_IDLE)) {
+            mspm0_get_clock_ms(&cur);
+            if (cur >= idle_start + I2C_TIMEOUT_MS) {
+                return -1;
+            }
+        }
+    }
 
     DL_I2C_startControllerTransfer(I2C_0_INST, slave_addr,
         DL_I2C_CONTROLLER_DIRECTION_RX, length);

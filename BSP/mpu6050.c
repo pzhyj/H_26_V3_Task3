@@ -2,6 +2,9 @@
 #include "inv_mpu.h"
 #include <stdio.h>
 
+/* UART已移除, printf重定向为空操作 — 避免semihosting挂死MCU */
+#define printf(...)
+
 // #include "IOI2C.h"
 // #include "usart.h"
 #define PRINT_ACCEL     (0x01)

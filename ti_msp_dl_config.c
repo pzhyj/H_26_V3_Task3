@@ -18,7 +18,7 @@ SYSCONFIG_WEAK void SYSCFG_DL_init(void)
     /* Module-Specific Initializations */
     SYSCFG_DL_SYSCTL_init();
     SYSCFG_DL_I2C_0_init();
-    SYSCFG_DL_UART_0_init();
+    /* UART已移除 - PA10/PA11用于I2C0 */
     SYSCFG_DL_SYSTICK_init();
     SYSCFG_DL_PWM_MOTOR_init();
 }
@@ -109,12 +109,14 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
         DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
         DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
-    /* ---- Hall Encoder (新接线: PA25/PA31=左, PA26/PA28=右) ---- */
+    /* ---- Hall Encoder (新接线: PA25/PA31=左, PA26/PA28=右) ----
+     * Hall 编码器为开漏输出, 需上拉才能产生干净边沿;
+     * PULL_DOWN 会吃掉信号, 导致中断极少触发 */
     DL_GPIO_initDigitalInputFeatures(ENCODER_A_IOMUX,
-        DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
+        DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
         DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
     DL_GPIO_initDigitalInputFeatures(ENCODER_B_IOMUX,
-        DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
+        DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
         DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
     DL_GPIO_initDigitalInputFeatures(ENCODER_A_DIR_IOMUX,
         DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,

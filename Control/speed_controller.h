@@ -26,14 +26,14 @@ extern "C" {
  *  物理参数 (可根据实际硬件修改)
  * ============================================================================ */
 
-/** 车轮直径 (mm) */
-#define WHEEL_DIAMETER_MM         45.0f
+/** 车轮直径 (mm) — 接线文档实测值 */
+#define WHEEL_DIAMETER_MM         48.0f
 
 /** 车轮周长 (mm) */
 #define WHEEL_CIRCUM_MM           (3.1415926f * WHEEL_DIAMETER_MM)
 
-/** 编码器 PPR (每转脉冲数, 单相双边沿 = 520, 单相仅A相 = 260) */
-#define ENCODER_PPR               260
+/** 编码器 PPR (每转脉冲数, 双边沿计数 = 13PPR×20×2 = 520) */
+#define ENCODER_PPR               520
 
 /** 编码器单脉冲距离 (mm) */
 #define ENCODER_MM_PER_PULSE      (WHEEL_CIRCUM_MM / ENCODER_PPR)
@@ -80,7 +80,7 @@ typedef struct {
     /* 速度数据 */
     float    raw_speed_cm_s;    /**< 原始速度 (cm/s) */
     float    filtered_speed;    /**< EMA 滤波后速度 */
-    int32_t  total_distance_mm; /**< 累计行驶距离 (mm) */
+    float    total_distance_mm; /**< 累计行驶距离 (mm), 浮点避免截断 */
 
     /* PWM 输出 */
     int16_t  base_pwm;          /**< 开环基准 PWM */

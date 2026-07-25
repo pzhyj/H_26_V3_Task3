@@ -1,118 +1,187 @@
 /**
  * @file    mode_idle.c
- * @brief   M0: 待机调试模式 — LCD显示全部传感器实时数据
+ * @brief   M0: 待机调试 — 简洁 LCD 显示 (128×160, 8×16字体, 10行)
+ *
+ * 布局 — 每行一个主题, 标签在前、数值在后, 颜色区分状态:
+ *   Row 0: [标题栏] 蓝底白字
+ *   Row 1: 状态行   绿色OK / 红色ERR
+ *   Row 2: 左编码器  累计脉冲 + 方向位
+ *   Row 3: 右编码器  累计脉冲 + 方向位
+ *   Row 4: 行驶距离  单位米
+ *   Row 5: 偏航+俯仰 单位度
+ *   Row 6: MPU状态   OK=绿 / OFF=红
+ *   Row 7: 电机PWM   L/R
+ *   Row 8: 陀螺Z轴  角速率 dps (漂移诊断)
+ *   Row 9: 按键+模式
+ *
+ * 刷新率: 5Hz (200ms)
  */
 
 #include "mode_common.h"
 #include "mode_manager.h"
 #include "../BSP/lcd_st7735s.h"
-#include "../BSP/grayscale.h"
 #include "../BSP/mpu6050.h"
 #include "../BSP/motor.h"
+#include "../BSP/encoder.h"
 
-/* ---- 显示辅助 ---- */
-static char g_lcd_buf[32];
-extern uint8_t g_last_key_event;  /* main.c, 最近按键事件+1, 0=无 */
+/* ---- 显示缓冲 ---- */
+static char g_buf[32];
+extern uint8_t g_last_key_event;
 
-static void _DrawIdleScreen(void)
+/* ---- 累计脉冲 (不清零) ---- */
+static int32_t g_cumul_left  = 0;
+static int32_t g_cumul_right = 0;
+
+/* ---- 颜色 ---- */
+#define C_TITLE_BG   BLUE
+#define C_TITLE_FG   WHITE
+#define C_OK         GREEN
+#define C_WARN       YELLOW
+#define C_ERR        RED
+#define C_LAB        BLUE
+#define C_VAL        BLACK
+#define C_DIM        GRAY
+#define C_BG         WHITE
+
+/* ---- 辅助: 右对齐填空白 ---- */
+static void _PadRight(char *buf, int len)
 {
-    char line_buf[9];
-
-    /* 第1行: 模式名 + 运行状态 */
-    if (g_emergency_stop) {
-        LCD_ShowString(0, 0, "M0:IDLE [E-STOP!]", RED, WHITE);
-    } else if (ModeMgr_IsRunning()) {
-        LCD_ShowString(0, 0, "M0:IDLE [RUN]   ", BLACK, WHITE);
-    } else {
-        LCD_ShowString(0, 0, "M0:IDLE [STOP]  ", BLACK, WHITE);
-    }
-
-    /* 第2行: 编码器脉冲 — 左轮 */
-    snprintf(g_lcd_buf, 32, "EncL:%+5d B:%d",
-        (int)g_enc_left_delta,
-        DL_GPIO_readPins(GPIOA, ENCODER_A_DIR_PIN) ? 1 : 0);
-    LCD_ShowString(0, 16, g_lcd_buf, BLACK, WHITE);
-
-    /* 第3行: 编码器脉冲 — 右轮 */
-    snprintf(g_lcd_buf, 32, "EncR:%+5d B:%d",
-        (int)g_enc_right_delta,
-        DL_GPIO_readPins(GPIOA, ENCODER_B_DIR_PIN) ? 1 : 0);
-    LCD_ShowString(0, 32, g_lcd_buf, BLACK, WHITE);
-
-    /* 第4行: 灰度传感器 */
-    Grayscale_Visualize(g_gs_values, line_buf);
-    snprintf(g_lcd_buf, 32, "GS:%s P:%4d", line_buf, (int)g_gs_position);
-    LCD_ShowString(0, 48, g_lcd_buf, BLACK, WHITE);
-
-    /* 第5行: 陀螺仪 Yaw/Pitch */
-    snprintf(g_lcd_buf, 32, "Y%+5.0f P%+5.0f",
-        g_yaw, g_pitch);
-    LCD_ShowString(0, 64, g_lcd_buf, BLACK, WHITE);
-
-    /* 第6行: PWM + 距离 */
-    snprintf(g_lcd_buf, 32, "PWM:%3d/%3d D:%4d",
-        (int)g_pwm_left, (int)g_pwm_right,
-        (int)((g_enc_left_delta + g_enc_right_delta) * 54 / 100));
-    LCD_ShowString(0, 80, g_lcd_buf, BLACK, WHITE);
-
-    /* 第7行: MPU6050 状态 */
-    snprintf(g_lcd_buf, 32, "MPU6050:%s", mpu6050_ready ? "OK" : "NO");
-    LCD_ShowString(0, 96, g_lcd_buf, mpu6050_ready ? BLACK : RED, WHITE);
-
-    /* 第8行: 按键调试 — raw/event/mode/run */
-    {
-        uint8_t raw = DL_GPIO_readPins(KEY_PORT, KEY_PIN) ? 0 : 1;  /* 按下=GND */
-        uint8_t run = ModeMgr_IsRunning();
-        snprintf(g_lcd_buf, 32, "K:%d Ev:%d M:%d R:%d   ",
-            raw, (int)g_last_key_event, (int)g_current_mode, (int)run);
-        LCD_ShowString(0, 112, g_lcd_buf, BLACK, WHITE);
-    }
-
-    /* 第9行: 按键事件名称 */
-    {
-        static const char *ev_names[] = {"NONE","SHRT","LONG","DOUB","VLON"};
-        uint8_t idx = g_last_key_event;
-        const char *nm = (idx >= 1 && idx <= 4) ? ev_names[idx] : ev_names[0];
-        snprintf(g_lcd_buf, 32, "LastEv:%s          ", nm);
-        LCD_ShowString(0, 128, g_lcd_buf, BLACK, WHITE);
-    }
-
-    /* 第10行: 状态栏 (急停 / 正常) */
-    if (g_emergency_stop) {
-        LCD_ShowString(0, 144, "!!! E-STOP !!!   ", RED, WHITE);
-    } else {
-        LCD_ShowString(0, 144, "--- IDLE MODE --- ", BLACK, WHITE);
-    }
+    int i;
+    for (i = 0; i < len && buf[i]; i++);
+    while (i < len) buf[i++] = ' ';
+    buf[len] = '\0';
 }
 
-/* ============================================================================
- *  ModeInterface 实现
- * ============================================================================ */
+static void _DrawTitle(void)
+{
+    LCD_Fill(0, 0, LCD_WIDTH, 16, C_TITLE_BG);
+    LCD_ShowString(0, 0, "  SMART CAR    ", C_TITLE_FG, C_TITLE_BG);
+}
+
+static void _DrawStatus(void)
+{
+    const char *st;
+    uint16_t    clr;
+    if (g_emergency_stop)      { st = "E-STOP!"; clr = C_ERR;  }
+    else if (ModeMgr_IsRunning()) { st = "RUN ";  clr = C_OK;   }
+    else                       { st = "STOP";  clr = C_VAL; }
+
+    snprintf(g_buf, 32, "M0:IDLE     %s ", st);
+    _PadRight(g_buf, 16);
+    LCD_ShowString(0, 16, g_buf, clr, C_BG);
+}
+
+static void _DrawEncL(void)
+{
+    snprintf(g_buf, 32, "EncL %+6d     ", (int)g_cumul_left);
+    _PadRight(g_buf, 16);
+    LCD_ShowString(0, 32, g_buf, C_VAL, C_BG);
+}
+
+static void _DrawEncR(void)
+{
+    snprintf(g_buf, 32, "EncR %+6d     ", (int)g_cumul_right);
+    _PadRight(g_buf, 16);
+    LCD_ShowString(0, 48, g_buf, C_VAL, C_BG);
+}
+
+static void _DrawDist(void)
+{
+    float dist_m = (float)(g_cumul_left + g_cumul_right) * 0.5f
+                   * ENCODER_MM_PER_PULSE / 1000.0f;
+    snprintf(g_buf, 32, "Dist %7.2f m", dist_m);
+    _PadRight(g_buf, 16);
+    LCD_ShowString(0, 64, g_buf, C_VAL, C_BG);
+}
+
+static void _DrawYawPitch(void)
+{
+    if (mpu6050_ready) {
+        snprintf(g_buf, 32, "Yaw %+4.0f Pit %+3.0f", g_yaw, g_pitch);
+    } else {
+        snprintf(g_buf, 32, "Yaw  --- Pit  ---");
+    }
+    _PadRight(g_buf, 16);
+    LCD_ShowString(0, 80, g_buf, mpu6050_ready ? C_VAL : C_DIM, C_BG);
+}
+
+static void _DrawMpu(void)
+{
+    snprintf(g_buf, 32, "MPU %s           ",
+        mpu6050_ready ? "OK " : "OFF");
+    _PadRight(g_buf, 16);
+    LCD_ShowString(0, 96, g_buf, mpu6050_ready ? C_OK : C_ERR, C_BG);
+}
+
+static void _DrawPwm(void)
+{
+    snprintf(g_buf, 32, "PWM L %3d R %3d ",
+        (int)g_pwm_left, (int)g_pwm_right);
+    _PadRight(g_buf, 16);
+    LCD_ShowString(0, 112, g_buf,
+        (g_pwm_left || g_pwm_right) ? C_VAL : C_DIM, C_BG);
+}
+
+static void _DrawGyroZ(void)
+{
+    extern short gyro[3];  /* mpu6050.c, DMP校准后角速度 */
+    float gz_dps = (float)gyro[2] / 16.384f;  /* ±2000dps → LSB/16.384 */
+    snprintf(g_buf, 32, "GZ %+6.1f dps   ", gz_dps);
+    _PadRight(g_buf, 16);
+    LCD_ShowString(0, 128, g_buf, mpu6050_ready ? C_VAL : C_DIM, C_BG);
+}
+
+static void _DrawKey(void)
+{
+    uint8_t raw = DL_GPIO_readPins(KEY_PORT, KEY_PIN) ? 0 : 1;
+    uint8_t run = ModeMgr_IsRunning();
+    snprintf(g_buf, 32, "KEY %s  M%d R%d  ",
+        raw ? "*" : "-", (int)g_current_mode, (int)run);
+    _PadRight(g_buf, 16);
+    LCD_ShowString(0, 144, g_buf, raw ? C_OK : C_DIM, C_BG);
+}
+
+static void _DrawAll(void)
+{
+    _DrawTitle();
+    _DrawStatus();
+    _DrawEncL();
+    _DrawEncR();
+    _DrawDist();
+    _DrawYawPitch();
+    _DrawMpu();
+    _DrawPwm();
+    _DrawGyroZ();
+    _DrawKey();
+}
+
+/* ===================================================================
+ *  ModeInterface
+ * =================================================================== */
 
 static void init(void)
 {
     Motor_Stop();
-    LCD_Clear(WHITE);
+    g_cumul_left  = 0;
+    g_cumul_right = 0;
+    LCD_Clear(C_BG);
+    _DrawAll();
 }
 
-static uint8_t is_done(void)
-{
-    return 0;  /* M0 永不结束 */
-}
+static uint8_t is_done(void) { return 0; }
 
-static void stop(void)
-{
-    Motor_Stop();
-}
+static void stop(void) { Motor_Stop(); }
 
 static void update(float dt)
 {
     (void)dt;
-    /* 5Hz 刷新 (每 200ms), 减少闪烁 */
-    static uint8_t refresh_cnt = 0;
-    if (++refresh_cnt >= 20) {
-        refresh_cnt = 0;
-        _DrawIdleScreen();
+    g_cumul_left  += g_enc_left_delta;
+    g_cumul_right += g_enc_right_delta;
+
+    static uint8_t tick = 0;
+    if (++tick >= 20) {
+        tick = 0;
+        _DrawAll();
     }
 }
 

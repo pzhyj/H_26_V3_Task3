@@ -21,6 +21,7 @@
 #include "dmpmap.h"
 
 #include <stdio.h>
+#define printf(...)  /* UART已移除, 禁用semihosting防止挂死 */
 #include <stdlib.h>
 #include <string.h>
 

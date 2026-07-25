@@ -22,7 +22,7 @@ extern "C" {
  *  航向 PID 默认参数
  * ============================================================================ */
 
-#define HEADING_KP                1.5f
+#define HEADING_KP                6.0f
 #define HEADING_KI                0.05f
 #define HEADING_KD                0.3f
 #define HEADING_DEADBAND          0.5f    /* 度 */
