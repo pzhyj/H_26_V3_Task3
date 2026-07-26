@@ -7,13 +7,15 @@
 #include "key.h"
 #include "../BSP/motor.h"
 
-/* ---- 模式接口前向声明 (暂时只开放 M0/M1) ---- */
+/* ---- 模式接口前向声明 ---- */
 extern const ModeInterface mode_idle;
 extern const ModeInterface mode_straight;
+extern const ModeInterface mode_line_track;
 
 static const ModeInterface *g_modes[MODE_COUNT] = {
     &mode_idle,          /* M0: 待机调试 */
     &mode_straight,      /* M1: 直线行驶 */
+    &mode_line_track,    /* M2: 灰度巡线 */
 };
 
 static uint8_t g_running = 0;  /* 当前模式是否在运行 */
