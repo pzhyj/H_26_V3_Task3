@@ -5,8 +5,6 @@
 /* UART已移除, printf重定向为空操作 — 避免semihosting挂死MCU */
 #define printf(...)
 
-// #include "IOI2C.h"
-// #include "usart.h"
 #define PRINT_ACCEL     (0x01)
 #define PRINT_GYRO      (0x02)
 #define PRINT_QUAT      (0x04)
@@ -126,7 +124,6 @@ static void run_self_test(void)
         accel[1] *= accel_sens;
         accel[2] *= accel_sens;
         dmp_set_accel_bias(accel);
-		//printf("setting bias succesfully ......\r\n");
     }
 }
 
@@ -135,7 +132,6 @@ static void run_self_test(void)
 uint8_t buffer[14];
 
 int16_t  MPU6050_FIFO[6][11];
-int16_t Gx_offset=0,Gy_offset=0,Gz_offset=0;
 
 
 
@@ -246,10 +242,6 @@ Output  : none
 入口参数：range：加速度最大量程编号
 返回  值：无
 **************************************************************************/
-//#define MPU6050_ACCEL_FS_2          0x00  		//===最大量程+-2G
-//#define MPU6050_ACCEL_FS_4          0x01			//===最大量程+-4G
-//#define MPU6050_ACCEL_FS_8          0x02			//===最大量程+-8G
-//#define MPU6050_ACCEL_FS_16         0x03			//===最大量程+-16G
 void MPU6050_setFullScaleAccelRange(uint8_t range) {
     IICwriteBits(devAddr, MPU6050_RA_ACCEL_CONFIG, MPU6050_ACONFIG_AFS_SEL_BIT, MPU6050_ACONFIG_AFS_SEL_LENGTH, range);
 }

@@ -1,1 +1,6 @@
 - [电机 B 方向反转适配](memory/motor-b-direction-inverted.md) — Motor B 右轮物理接线方向与左轮相反，已用代码适配
+- [API 与外设配置硬性规则](memory/hard-rule-api-and-config.md) — 只用DL_* API、.syscfg配外设、不手改配置、不动启动文件
+- [操作权限白名单/黑名单](memory/hard-rule-permissions.md) — 删除/烧录/改路径前必须确认、模板工程只读
+- [Git 工作流硬性规则](memory/hard-rule-git-workflow.md) — 改完auto_checkpoint、恢复上一版直接执行
+- [开发环境路径](memory/project-paths.md) — SDK/Keil/SysConfig绝对路径，不修改
+- [电赛导向交互原则](memory/learning-mode-competition.md) — 讲原理>给代码、中文注释、汇报模板

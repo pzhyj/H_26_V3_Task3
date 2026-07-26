@@ -12,7 +12,7 @@
 #define __STEER_CONTROLLER_H
 
 #include <stdint.h>
-#include "pid.h"
+#include "../LIB/pid.h"
 
 #ifdef __cplusplus
 extern "C" {

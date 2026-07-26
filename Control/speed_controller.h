@@ -16,27 +16,16 @@
 #define __SPEED_CONTROLLER_H
 
 #include <stdint.h>
-#include "pid.h"
+#include "../LIB/pid.h"
+#include "../BSP/encoder.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 /* ============================================================================
- *  物理参数 (可根据实际硬件修改)
+ *  物理参数 (统一定义在 BSP/encoder.h 中)
  * ============================================================================ */
-
-/** 车轮直径 (mm) — 接线文档实测值 */
-#define WHEEL_DIAMETER_MM         48.0f
-
-/** 车轮周长 (mm) */
-#define WHEEL_CIRCUM_MM           (3.1415926f * WHEEL_DIAMETER_MM)
-
-/** 编码器 PPR (每转脉冲数, 双边沿计数 = 13PPR×20×2 = 520) */
-#define ENCODER_PPR               520
-
-/** 编码器单脉冲距离 (mm) */
-#define ENCODER_MM_PER_PULSE      (WHEEL_CIRCUM_MM / ENCODER_PPR)
 
 /** 默认 BASE_PWM (开环基准, 范围 0-999) */
 #define SPEED_BASE_PWM            400

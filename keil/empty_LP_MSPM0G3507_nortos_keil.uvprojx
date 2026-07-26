@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>__MSPM0G3507__</Define>
               <Undefine></Undefine>
-              <IncludePath>D:\ti\mspm0_sdk_2_02_00_05\source;D:\ti\mspm0_sdk_2_02_00_05\source\third_party\CMSIS\Core\Include;..;..\BSP;..\Module;..\Control;..\Mode</IncludePath>
+              <IncludePath>D:\ti\mspm0_sdk_2_02_00_05\source;D:\ti\mspm0_sdk_2_02_00_05\source\third_party\CMSIS\Core\Include;..;..\BSP;..\LIB;..\Control;..\Mode</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -475,11 +475,6 @@
               <FilePath>..\Control\steer_controller.c</FilePath>
             </File>
             <File>
-              <FileName>mode_combined.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Mode\mode_combined.c</FilePath>
-            </File>
-            <File>
               <FileName>mode_common.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Mode\mode_common.c</FilePath>
@@ -488,11 +483,6 @@
               <FileName>mode_idle.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Mode\mode_idle.c</FilePath>
-            </File>
-            <File>
-              <FileName>mode_lane_change.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Mode\mode_lane_change.c</FilePath>
             </File>
             <File>
               <FileName>mode_line_track.c</FileName>
@@ -505,26 +495,6 @@
               <FilePath>..\Mode\mode_manager.c</FilePath>
             </File>
             <File>
-              <FileName>mode_precise_stop.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Mode\mode_precise_stop.c</FilePath>
-            </File>
-            <File>
-              <FileName>mode_reverse_park.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Mode\mode_reverse_park.c</FilePath>
-            </File>
-            <File>
-              <FileName>mode_right_angle.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Mode\mode_right_angle.c</FilePath>
-            </File>
-            <File>
-              <FileName>mode_s_curve.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Mode\mode_s_curve.c</FilePath>
-            </File>
-            <File>
               <FileName>mode_straight.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Mode\mode_straight.c</FilePath>
@@ -532,7 +502,7 @@
             <File>
               <FileName>pid.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\Control\pid.c</FilePath>
+              <FilePath>..\LIB\pid.c</FilePath>
             </File>
           </Files>
         </Group>
