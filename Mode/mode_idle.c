@@ -165,9 +165,6 @@ static void init(void)
     g_cumul_left  = 0;
     g_cumul_right = 0;
 
-    /* 确保 MPU6050 中断开启 (M1 退出时可能关闭了) */
-    DL_GPIO_enableInterrupt(GPIOA, MPU6050_INT_PIN_PIN);
-
     LCD_Clear(C_BG);
     _DrawAll();
 }

@@ -100,6 +100,10 @@
  */
 #define PWM_MAX     999
 
+/* ---- 右轮启动补偿: 抵消左轮启动响应快的瞬态左偏 ---- */
+#define MOTOR_B_STARTUP_BOOST   18      /* 右轮启动时额外 PWM 值 */
+#define STARTUP_BOOST_CYCLES    3       /* 补偿持续周期 (3×10ms=30ms) */
+
 /* ============================================================================
  *  驱动 API 函数声明
  * ============================================================================
@@ -122,6 +126,14 @@ void Motor_Init(void);
  *         使用 busy-wait 循环延时，不使用 SysTick（此时 SysTick 可能未初始化完毕）
  */
 void Motor_SelfTest(void);
+
+/**
+ * @brief  双轮同步测试 — 两轮同PWM跑500ms, 通过编码器脉冲比判断动力差异
+ * @param  test_pwm  测试用 PWM (0-999)
+ * @param  balance_l  [out] 建议的左轮 PWM 平衡补偿量
+ * @note   LCD 上显示 L/R 脉冲比, 比值>1→左轮强, <1→右轮强
+ */
+void Motor_BalanceTest(uint32_t test_pwm, int16_t *balance_l);
 
 /**
  * @brief  设置双电机速度和方向

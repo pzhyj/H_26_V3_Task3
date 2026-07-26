@@ -24,15 +24,26 @@
 
 /* ---- 模式参数 ---- */
 #define STRAIGHT_TARGET_DIST_CM     200.0f
-#define STRAIGHT_TARGET_SPEED_CM_S  40.0f
-#define STRAIGHT_BASE_PWM           600
+#define STRAIGHT_TARGET_SPEED_CM_S  60.0f
 #define STRAIGHT_TIMEOUT_S          15.0f
 #define STRAIGHT_STALL_MS           500
 
+/* ---- PWM 线性模型: BASE_PWM = PWM_OFFSET + PWM_SLOPE × 速度(cm/s) ---- */
+#define PWM_OFFSET                  120     /* 静摩擦补偿 */
+#define PWM_SLOPE                   9.1f    /* 每 cm/s 需要的 PWM */
+
 /* ---- 编码器航向纠正参数 ---- */
 #define TRACK_WIDTH_MM              208.0f
-#define ENC_HEADING_KP              0.1f
+#define ENC_HEADING_KP              0.2f
+#define ENC_HEADING_DEADZONE_DEG_S  3.0f
 #define ENC_HEADING_MAX_CORRECTION  10.0f
+
+/* ---- 左右轮动力平衡: 正值=左轮偏强→减左轮PWM, 负值=右轮偏强 ---- */
+#define PWM_BALANCE_L_MINUS_R       0     /* 左轮减30, 补偿硬件动力差 */
+
+/* ---- 终点减速: d_brake = v²/(2a), 剩余<刹车距→线性降速 ---- */
+#define DECEL_CM_S2                 25.0f
+#define MIN_SPEED_END_CM_S          12.0f   /* 太低会低速跑偏 */
 
 static DualSpeedController g_speed_ctrl;
 static float    g_elapsed_s;
@@ -46,7 +57,10 @@ static void init(void)
 {
     char buf[32];
 
-    Speed_Init(&g_speed_ctrl, STRAIGHT_BASE_PWM);
+    /* BASE_PWM = OFFSET + SLOPE × 速度, 每个速度自动匹配 */
+    int16_t dyn_pwm = (int16_t)(PWM_OFFSET
+        + PWM_SLOPE * STRAIGHT_TARGET_SPEED_CM_S);
+    Speed_Init(&g_speed_ctrl, dyn_pwm);
     Speed_SetTarget(&g_speed_ctrl, STRAIGHT_TARGET_SPEED_CM_S);
     Speed_ResetDistance(&g_speed_ctrl);
 
@@ -99,11 +113,40 @@ static void update(float dt)
     float v_diff_mm_s = (vR - vL) * 10.0f;
     float ang_vel_deg_s = v_diff_mm_s / TRACK_WIDTH_MM * 57.29578f;
 
-    float correction = ENC_HEADING_KP * ang_vel_deg_s;
+    /* P纠正 + 死区: |角速率|<阈值 → 不纠正, 消除低速抖动 */
+    float correction;
+    if (fabsf(ang_vel_deg_s) < ENC_HEADING_DEADZONE_DEG_S) {
+        correction = 0.0f;
+    } else {
+        correction = ENC_HEADING_KP * ang_vel_deg_s;
+    }
     if (correction >  ENC_HEADING_MAX_CORRECTION) correction =  ENC_HEADING_MAX_CORRECTION;
     if (correction < -ENC_HEADING_MAX_CORRECTION) correction = -ENC_HEADING_MAX_CORRECTION;
 
     g_enc_ang_vel = ang_vel_deg_s;
+
+    /* ---- 终点减速: 接近目标时线性降速, 减少惯性滑行 ----
+     * 刹车距 d = v²/(2a). 剩余 < d 时速度 = 目标 × (剩余/d)
+     * 终点速度 ≈ MIN_SPEED_END (6cm/s), 几乎没有滑行 */
+    int32_t dist_mm = Speed_GetAverageDistance(&g_speed_ctrl);
+    int32_t remaining_mm = g_target_distance_mm - dist_mm;
+    float braking_dist_cm = (base_speed * base_speed)
+                          / (2.0f * DECEL_CM_S2);
+    float braking_dist_mm = braking_dist_cm * 10.0f;
+
+    if (remaining_mm > 0 && (float)remaining_mm < braking_dist_mm) {
+        float ratio = (float)remaining_mm / braking_dist_mm;
+        base_speed = base_speed * ratio;
+        if (base_speed < MIN_SPEED_END_CM_S)
+            base_speed = MIN_SPEED_END_CM_S;
+    }
+
+    /* BASE_PWM 跟随当前目标速度实时变化:
+     * 减速段 base_speed 从 70→8, BASE_PWM 也从 ~750→~190,
+     * PID 只需做小修正, 速度自然降下来 */
+    int16_t cur_pwm = (int16_t)(PWM_OFFSET + PWM_SLOPE * base_speed);
+    g_speed_ctrl.left.base_pwm  = cur_pwm - PWM_BALANCE_L_MINUS_R;
+    g_speed_ctrl.right.base_pwm = cur_pwm;
 
     float left_target  = base_speed + correction;
     float right_target = base_speed - correction;
@@ -128,10 +171,10 @@ static void update(float dt)
     static uint8_t lcd_tick = 0;
     if (++lcd_tick >= 20) {
         lcd_tick = 0;
-        int32_t dist_mm = Speed_GetAverageDistance(&g_speed_ctrl);
 
-        snprintf(buf, 32, "Dist: %3d/%3d cm  ",
-            (int)(dist_mm / 10), (int)STRAIGHT_TARGET_DIST_CM);
+        snprintf(buf, 32, "Dist %3d/%3d R%3dcm",
+            (int)(dist_mm / 10), (int)STRAIGHT_TARGET_DIST_CM,
+            (int)(remaining_mm / 10));
         LCD_ShowString(0, 32, buf, BLACK, WHITE);
 
         snprintf(buf, 32, "PWM L:%3d R:%3d   ",
@@ -188,6 +231,18 @@ static void stop(void)
     }
     LCD_ShowString(0, 144, buf,
         (g_stop_reason == 0) ? GREEN : RED, WHITE);
+
+    /* 左右轮行程对比 — 诊断哪边动力强 */
+    int32_t dist_l = Speed_GetLeftDistance(&g_speed_ctrl);
+    int32_t dist_r = Speed_GetRightDistance(&g_speed_ctrl);
+    snprintf(buf, 32, "L:%3dcm R:%3dcm       ",
+        (int)(dist_l / 10), (int)(dist_r / 10));
+    LCD_ShowString(0, 64, buf, BLACK, WHITE);
+    if (dist_r > 0) {
+        snprintf(buf, 32, "L/R=%.2f            ",
+            (float)dist_l / (float)dist_r);
+        LCD_ShowString(0, 80, buf, BLACK, WHITE);
+    }
 }
 
 const ModeInterface mode_straight = {

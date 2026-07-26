@@ -221,6 +221,12 @@ static void System_Init(void)
     LCD_ShowString(0, 112, "SelfTest: OK", GREEN, BLACK);
     delay_ms(300);
 
+    /* ---- 双轮同步测试: 同PWM→看编码器比→判断哪边动力强 ---- */
+    {
+        int16_t balance_l = 0;
+        Motor_BalanceTest(400, &balance_l);
+    }
+
     /* ---- 模式管理器 ---- */
     ModeMgr_Init();
 

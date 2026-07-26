@@ -32,7 +32,7 @@ extern "C" {
 #define WHEEL_DIAMETER_MM      48.0f
 #define WHEEL_CIRCUMFERENCE_MM 150.80f   /* π×48 */
 #define ENCODER_PPR            520       /* 双边沿计数: 13PPR×20减速比×2边沿=520 */
-#define ENCODER_MM_PER_PULSE   0.290f    /* 150.80/520 */
+#define ENCODER_MM_PER_PULSE   0.299f    /* 标定: 200/194×0.290 */
 #define TRACK_WIDTH_MM         208.0f    /* 左右轮中心间距 (用户实测) */
 
 /* ---- 数据结构 ---- */

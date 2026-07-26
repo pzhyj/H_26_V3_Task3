@@ -45,6 +45,7 @@
 
 #include "motor.h"
 #include "delay.h"
+#include <stdio.h>
 
 /* ============================================================================
  * Motor B 方向反转说明:
@@ -172,6 +173,23 @@ void Motor_Set_Speed(uint32_t speed_a, uint32_t speed_b,
     DL_TimerG_setCaptureCompareValue(PWM_MOTOR_INST, speed_a, PWM_MOTOR_CCP0_IDX);
 
     /* ========== Motor B 控制 (方向已反转适配, 见文件头注释) ========== */
+    /* 启动补偿: 右轮启动瞬间额外加 PWM, 抵消左轮响应快的瞬态左偏 */
+    {
+        static uint8_t  b_boost_cnt = 0;
+        static uint32_t b_last_spd  = 0;
+
+        if (speed_b > 0 && b_last_spd == 0) {
+            b_boost_cnt = STARTUP_BOOST_CYCLES;   /* 检测到 0→启动, 开始补偿 */
+        }
+        b_last_spd = speed_b;
+
+        if (b_boost_cnt > 0) {
+            speed_b += MOTOR_B_STARTUP_BOOST;
+            if (speed_b > PWM_MAX) speed_b = PWM_MAX;
+            b_boost_cnt--;
+        }
+    }
+
     if (speed_b > 0) {
         STBY_OUT(1);
         if (dir_b == MOTOR_DIR_FWD) {
@@ -234,5 +252,71 @@ void Motor_Stop(void)
  */
 uint8_t Key_Is_Pressed(void)
 {
-    return KEY_READ();  /* 读取 PB21 电平并规范化为 0/1 */
+    return KEY_READ();
+}
+
+/* ============================================================================
+ *  Motor_BalanceTest() — 双轮同步测试
+ * ============================================================================
+ * 两轮给相同 PWM 跑 500ms，通过编码器脉冲比判断动力差异。
+ * 在系统自检之后调用，LCD 显示 L/R 脉冲比。
+ *
+ * 用法: 看 LCD 上的比值
+ *   L/R > 1.0 → 左轮强 → balance_l > 0 → 在 M1 中减左轮 PWM
+ *   L/R < 1.0 → 右轮强 → balance_l < 0 → 在 M1 中减右轮 PWM
+ */
+void Motor_BalanceTest(uint32_t test_pwm, int16_t *balance_l)
+{
+    extern volatile int32_t g_enc_left_pulses;
+    extern volatile int32_t g_enc_right_pulses;
+    extern void LCD_ShowString(uint16_t x, uint16_t y,
+        const char *str, uint16_t fg, uint16_t bg);
+
+    char buf[32];
+    int32_t start_l, start_r, end_l, end_r;
+
+    /* 清零编码器 */
+    __disable_irq();
+    g_enc_left_pulses  = 0;
+    g_enc_right_pulses = 0;
+    __enable_irq();
+
+    /* 两轮同步启动 */
+    STBY_OUT(1);
+    AIN1_OUT(1); AIN2_OUT(0);   /* 左轮正转 */
+    BIN1_OUT(0); BIN2_OUT(1);   /* 右轮正转 (已反转适配) */
+    DL_TimerG_setCaptureCompareValue(PWM_MOTOR_INST, test_pwm, PWM_MOTOR_CCP0_IDX);
+    DL_TimerG_setCaptureCompareValue(PWM_MOTOR_INST, test_pwm, PWM_MOTOR_CCP1_IDX);
+
+    /* 跑 500ms */
+    for (volatile uint32_t i = 0; i < 5000000; i++) {}
+
+    /* 快照编码器 */
+    __disable_irq();
+    end_l = g_enc_left_pulses;
+    end_r = g_enc_right_pulses;
+    g_enc_left_pulses  = 0;
+    g_enc_right_pulses = 0;
+    __enable_irq();
+
+    /* 刹车 */
+    AIN1_OUT(0); AIN2_OUT(0);
+    BIN1_OUT(0); BIN2_OUT(0);
+    DL_TimerG_setCaptureCompareValue(PWM_MOTOR_INST, 0, PWM_MOTOR_CCP0_IDX);
+    DL_TimerG_setCaptureCompareValue(PWM_MOTOR_INST, 0, PWM_MOTOR_CCP1_IDX);
+    STBY_OUT(0);
+
+    /* 算比值和建议补偿量 */
+    float ratio = (end_r > 0) ? (float)end_l / (float)end_r : 1.0f;
+    *balance_l = (int16_t)((ratio - 1.0f) * (float)test_pwm);
+
+    /* LCD 显示 */
+    LCD_ShowString(0, 112, "                    ", 0xFFFF, 0x0000);
+    snprintf(buf, 32, "Bal: L%5d R%5d  ", (int)end_l, (int)end_r);
+    LCD_ShowString(0, 112, buf, 0xFFFF, 0x0000);
+    snprintf(buf, 32, "L/R=%.2f Bal=%4d ", ratio, (int)*balance_l);
+    LCD_ShowString(0, 128, buf, 0xFFFF, 0x0000);
+
+    /* 等用户看清 */
+    for (volatile uint32_t i = 0; i < 10000000; i++) {}
 }

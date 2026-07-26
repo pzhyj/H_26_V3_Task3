@@ -48,20 +48,20 @@ extern "C" {
 #define SPEED_EMA_ALPHA           0.4f
 
 /** PWM 斜率限制 (±ΔPWM / 周期) */
-#define SPEED_PWM_SLEW_LIMIT      80
+#define SPEED_PWM_SLEW_LIMIT      200
 
 /* ============================================================================
  *  速度 PID 默认参数
  * ============================================================================ */
 
-#define SPEED_KP                  4.0f
-#define SPEED_KI                  0.8f
+#define SPEED_KP                  16.0f   /* 增大以快速匹配目标速度 */
+#define SPEED_KI                  2.0f    /* 同步增大, 消除稳态误差 */
 #define SPEED_KD                  0.0f
 #define SPEED_DEADBAND            0.5f    /* cm/s */
-#define SPEED_OUTPUT_MAX          300.0f   /* 最大 PWM 增量 */
-#define SPEED_OUTPUT_MIN          -200.0f  /* 最大 PWM 减量 */
-#define SPEED_INTEGRAL_MAX        200.0f
-#define SPEED_INTEGRAL_MIN        -150.0f
+#define SPEED_OUTPUT_MAX          550.0f   /* 最大 PWM 增量, 覆盖高速 */
+#define SPEED_OUTPUT_MIN          -300.0f  /* 最大 PWM 减量, 覆盖低速爬行 */
+#define SPEED_INTEGRAL_MAX        400.0f
+#define SPEED_INTEGRAL_MIN        -250.0f
 #define SPEED_SEP_THRESHOLD       20.0f    /* cm/s, 偏差超过此值禁用积分 */
 
 /* ============================================================================
