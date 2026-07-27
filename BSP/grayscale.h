@@ -40,6 +40,12 @@ extern "C" {
 /** 通道选择稳定延时 (μs) */
 #define GRAYSCALE_SETTLE_US             50
 
+/** 差比和差: 分母阻尼 (防边缘发散, 丢线时输出→0) */
+#define GRAYSCALE_DAMPING              2
+
+/** 差比和差: 输出放大系数 (补偿阻尼, 保持输出 -50~+50) */
+#define GRAYSCALE_SCALE                20
+
 /** 线位置滤波窗口大小 */
 #define GRAYSCALE_FILTER_WINDOW         4
 
@@ -92,10 +98,15 @@ void Grayscale_ReadAll(uint16_t *values);
 uint16_t Grayscale_ReadChannel(uint8_t channel);
 
 /**
- * @brief  计算线位置 (加权平均法)
- * @param  values  8 通道原始值数组
- * @return 线位置偏差: -100(极左) ~ 0(正中) ~ +100(极右)
- *         如果未检测到线 (全部为白), 返回上一个有效值
+ * @brief  计算线位置 (差比和差算法)
+ *
+ * 公式: position = Σ(weight[i]×is_black[i]) / (count_black + DAMPING) × SCALE
+ *       DAMPING=2: 分母永不为0, 丢线时输出自然趋近0
+ *       SCALE=20: 补偿阻尼带来的缩小, 保持输出范围
+ *
+ * @param  values  8 通道原始值 (0=黑/线, 1=白/背景)
+ * @return 线位置偏差: ~-50(极左) ~ 0(正中) ~ +50(极右)
+ *         丢线(全白)时返回 0, line_detected=0 通知上层忽略
  */
 int16_t Grayscale_CalcPosition(const uint16_t *values);
 

@@ -81,19 +81,17 @@ uint16_t Grayscale_ReadChannel(uint8_t channel)
 }
 
 /**
- * @brief  计算线位置 (加权平均法)
+ * @brief  计算线位置 (差比和差算法)
  *
- * 公式: position = Σ(weight[i] × val[i]) / Σ(val[i])
- *        val[i]=1(白) → 不参与加权
- *        val[i]=0(黑) → 参与加权
+ * 改进: 加权平均的致命问题是边缘发散 — 只有1个传感器看到线时,
+ *       分母=1, 输出直接跳到±80, 且丢线时分母=0会崩。
  *
- * 为简化定点运算，使用 count_on_line 代替浮点除法:
- *   sum = Σ(weight[i])  (仅对 val[i]==0 的通道求和)
- *   返回值 = sum (即平均偏移, 因为每个黑通道权重相同)
+ * 差比和差: position = Σ(weight × is_black) / (count_black + DAMPING) × SCALE
+ *   DAMPING=2: 丢线时 0/2=0 自然归中, 边缘单通道时 ±8/(1+2)×20≈±53 不再跳变
+ *   SCALE=20:  补偿阻尼带来的数值缩小, 保持输出 ~±50 便于 PID 参数复用
  *
- * 实际算法优化:
- *   - 如果所有通道全白 → 返回上次值 (线已丢失)
- *   - 如果 1~7 个通道为黑 → 加权平均
+ * @param  values  8 通道原始值 (0=黑/线, 1=白/背景)
+ * @return 线位置偏差: ~-53(极左) ~ 0(正中) ~ +53(极右)
  */
 int16_t Grayscale_CalcPosition(const uint16_t *values)
 {
@@ -108,15 +106,15 @@ int16_t Grayscale_CalcPosition(const uint16_t *values)
         }
     }
 
-    if (count_black == 0) {
-        /* 没有检测到线, 返回上次有效值 */
-        return gLastPosition;
+    /* 差比和差: 分母加阻尼, 杜绝除零和边缘跳变 */
+    int16_t position = (int16_t)((sum_weight * GRAYSCALE_SCALE)
+                     / (int32_t)(count_black + GRAYSCALE_DAMPING));
+
+    if (count_black > 0) {
+        gLastPosition = position;
     }
+    /* 丢线时返回0, line_detected=0 让转向PID维持上次输出 */
 
-    /* 加权平均: 放大 10 倍以提高精度, 然后缩小 */
-    int16_t position = (int16_t)((sum_weight * 10) / count_black);
-
-    gLastPosition = position;
     return position;
 }
 

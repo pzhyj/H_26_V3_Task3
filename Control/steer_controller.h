@@ -30,7 +30,7 @@ extern "C" {
 #define STEER_OUTPUT_MIN          -300.0f
 #define STEER_INTEGRAL_MAX        150.0f
 #define STEER_INTEGRAL_MIN        -150.0f
-#define STEER_SEP_THRESHOLD       30.0f    /* 偏差大时禁用积分 */
+#define STEER_SEP_THRESHOLD       20.0f    /* 偏差>20禁用积分 (配合差比和差 ~±65范围) */
 
 /* ============================================================================
  *  转向控制器结构体
@@ -39,7 +39,7 @@ extern "C" {
 typedef struct {
     PID_Controller pid;          /**< 转向 PID */
     float differential;          /**< 当前速度差 (mm/s), 正值=右偏→左轮加速 */
-    int16_t line_position;       /**< 线位置偏差 (-100~+100) */
+    int16_t line_position;       /**< 线位置偏差 (差比和差: ~-65~+65) */
     uint8_t line_detected;       /**< 是否检测到线 */
     uint8_t enabled;             /**< 是否使能 */
 } SteerController;
@@ -56,7 +56,7 @@ void Steer_Init(SteerController *st);
 /**
  * @brief  执行转向 PID 计算
  * @param  st             转向控制器
- * @param  line_position  线位置偏差 (-100~+100)
+ * @param  line_position  线位置偏差 (差比和差, ~-65~+65)
  * @param  line_detected  是否检测到线 (1=有, 0=无)
  * @param  dt             时间间隔 (s)
  * @return 速度差 (mm/s): 正值=左轮加速/右轮减速, 负值=右轮加速/左轮减速

@@ -1,18 +1,20 @@
 /**
  * @file    mode_line_track.c
- * @brief   M2: 灰度巡线 + MPU6050 + 直角转弯 — 长方形轨迹 (120cm×90cm)
+ * @brief   M2: 灰度巡线 + 陀螺仪角度环 — 长方形轨迹 (120cm×90cm)
  *
- * 策略:
- *   直线段: 灰度 8 通道加权位置 → 转向 PID → 差速纠偏
- *   直角弯: 丢线 > 阈值 → 编码器旋转 85° → 恢复巡线
- *   MPU6050: LCD 显示 Yaw 供观察 (不参与控制, 编码器更可靠)
+ * 策略 (竞速级, 全程不停车):
+ *   直线段: 灰度 8 通道差比和差 → 转向 PID → 差速纠偏
+ *   短丢线 (<60ms): 忽略, 可能是噪声
+ *   中丢线 (60~200ms): 切陀螺仪角度环维持方向, 减速等线回来
+ *   长丢线 (>200ms, 直角弯): 陀螺仪闭环控角转弯 + 灰度搜索回线
  *
- * 控制: 速度 PID (内环) + 灰度转向 PID (外环)
+ * 控制: 速度 PID (内环) + 灰度转向 PID (外环) + 陀螺仪航向 PID (丢线外环)
  */
 
 #include "mode_common.h"
 #include "../Control/speed_controller.h"
 #include "../Control/steer_controller.h"
+#include "../Control/heading_controller.h"
 #include "../BSP/motor.h"
 #include "../BSP/lcd_st7735s.h"
 #include "../BSP/grayscale.h"
@@ -21,8 +23,9 @@
 
 /* ---- 速度参数 ---- */
 #define TRACE_FAST_SPEED_CM_S     30.0f   /* 直道速度 */
-#define TRACE_SLOW_SPEED_CM_S     18.0f   /* 弯道/丢线减速 */
-#define TRACE_TURN_SPEED_CM_S     20.0f   /* 原地旋转速度 */
+#define TRACE_SLOW_SPEED_CM_S     18.0f   /* 弯道减速 */
+#define HOLD_SPEED_CM_S           15.0f   /* 丢线角度环维持时速度 */
+#define TURN_SPEED_CM_S           10.0f   /* 转弯搜索速度 (慢速防冲过头) */
 
 /* ---- PWM 线性模型 ---- */
 #define PWM_OFFSET                 120
@@ -30,29 +33,31 @@
 
 /* ---- 直角弯参数 ---- */
 #define TRACK_WIDTH_MM             208.0f
-#define CORNER_LOST_MS             120     /* 丢线 > 此值 → 判定为直角弯 */
-#define CORNER_TARGET_DEG          82.0f   /* 目标旋转角 (略小于90, 留余量给巡线纠正) */
-#define CORNER_FWD_MS              80      /* 丢线后先直行一段过弯心 */
+#define SHORT_LOST_MS              60      /* 短丢线→忽略噪声 */
+#define LONG_LOST_MS               200     /* 长丢线→判定直角弯, 触发陀螺仪转弯 */
+#define TURN_TARGET_DEG            87.0f   /* 目标转角 (略<90°, 留余量给灰度捕捉) */
+#define TURN_TIMEOUT_S             3.0f    /* 转弯超时→停车报错 */
+#define TURN_DIR_THRESHOLD         5       /* |last_pos|>5 判为有方向偏, 否则默认右转 */
 
 /* ---- 超时 ---- */
 #define TRACE_TIMEOUT_S            60.0f
 
 /* ---- 状态机 ---- */
 typedef enum {
-    STATE_FOLLOW = 0,   /* 正常巡线 */
-    STATE_FWD,           /* 丢线后直行过弯心 */
-    STATE_TURN,          /* 原地旋转 85° */
+    STATE_FOLLOW = 0,   /* 正常巡线:        灰度PID纠偏 */
+    STATE_HOLD,          /* 短丢线维持:      角度环锁定方向, 减速等线 */
+    STATE_TURN,          /* 直角弯:          陀螺仪控角转弯 + 灰度搜索 */
 } TraceState;
 
 static DualSpeedController g_speed_ctrl;
 static SteerController     g_steer_ctrl;
+static HeadingController   g_heading_ctrl;
 static TraceState g_state;
 static float g_elapsed_s;
 static float g_current_target_speed;
-static float g_turn_angle_deg;      /* 旋转累计角 */
+static float g_turn_elapsed_s;      /* 转弯阶段计时 */
 static int8_t g_turn_dir;           /* 1=右转, -1=左转 */
 static uint32_t g_lost_start_ms;
-static uint32_t g_fwd_start_ms;
 static int16_t g_last_gs_pos;       /* 丢线前最后位置, 判转弯方向 */
 
 static void init(void)
@@ -68,24 +73,24 @@ static void init(void)
     Steer_Init(&g_steer_ctrl);
     Steer_SetEnabled(&g_steer_ctrl, 1);
 
+    Heading_Init(&g_heading_ctrl);
+
     g_state               = STATE_FOLLOW;
     g_elapsed_s           = 0.0f;
     g_current_target_speed = TRACE_FAST_SPEED_CM_S;
-    g_turn_angle_deg      = 0.0f;
+    g_turn_elapsed_s      = 0.0f;
     g_turn_dir            = 1;
     g_lost_start_ms       = 0;
-    g_fwd_start_ms        = 0;
     g_last_gs_pos         = 0;
 
-    /* MPU6050 中断保持开启 — LCD 显示 Yaw, 转弯精度靠编码器 */
+    /* MPU6050 中断保持开启 — 角度环需要 Yaw 数据 */
     DL_GPIO_clearInterruptStatus(GPIOA, MPU6050_INT_PIN_PIN);
 
     LCD_Clear(WHITE);
-    LCD_ShowString(0, 0, "M2:TRACE+MPU [▶]", BLACK, WHITE);
-    snprintf(buf, 32, "F:%d S:%d T:%d cm/s",
-        (int)TRACE_FAST_SPEED_CM_S,
-        (int)TRACE_SLOW_SPEED_CM_S,
-        (int)TRACE_TURN_SPEED_CM_S);
+    LCD_ShowString(0, 0, "M2:TRACE+GYRO[▶]", BLACK, WHITE);
+    snprintf(buf, 32, "F:%d S:%d H:%d T:%d",
+        (int)TRACE_FAST_SPEED_CM_S, (int)TRACE_SLOW_SPEED_CM_S,
+        (int)HOLD_SPEED_CM_S, (int)TURN_SPEED_CM_S);
     LCD_ShowString(0, 16, buf, BLACK, WHITE);
     LCD_ShowString(0, 112, "[SHORT]=STOP     ", BLACK, WHITE);
 }
@@ -106,23 +111,33 @@ static void update(float dt)
     float vR = (float)Speed_GetRightSpeed_x10(&g_speed_ctrl) / 10.0f;
     float ang_vel = (vR - vL) * 10.0f / TRACK_WIDTH_MM * 57.29578f;
 
+    /* ---- 丢线计时 (所有状态共享) ---- */
+    uint32_t lost_duration = 0;
+    if (!g_gs_line_detected) {
+        if (g_lost_start_ms == 0) {
+            g_lost_start_ms = g_sys_time_ms;
+        }
+        lost_duration = g_sys_time_ms - g_lost_start_ms;
+    }
+
     switch (g_state) {
 
     /* ================================================================
      *  STATE_FOLLOW: 正常灰度巡线
      * ================================================================ */
     case STATE_FOLLOW: {
-        /* 保存最近有效位置 (丢线时用) */
+        /* 保存最近有效位置 (丢线时判断转弯方向用) */
         if (g_gs_line_detected) {
             g_last_gs_pos = g_gs_position;
+            g_lost_start_ms = 0;  /* 线在, 清零丢线计时 */
         }
 
-        /* 直道/弯道速度切换 */
+        /* 直道/弯道速度切换 (差比和差位置阈值: 20=偏离外侧两通道) */
         int16_t abs_pos = (g_gs_position > 0) ? g_gs_position : -g_gs_position;
-        float target_speed = (abs_pos > 30)
+        float target_speed = (abs_pos > 20)
             ? TRACE_SLOW_SPEED_CM_S : TRACE_FAST_SPEED_CM_S;
         g_current_target_speed +=
-            (target_speed - g_current_target_speed) * 0.15f;
+            (target_speed - g_current_target_speed) * 0.15f;  /* EMA 平滑 */
 
         /* 动态 BASE_PWM */
         int16_t cur_pwm = (int16_t)(PWM_OFFSET
@@ -139,71 +154,111 @@ static void update(float dt)
         if (right_target < 3.0f)  right_target = 3.0f;
         Speed_SetDifferential(&g_speed_ctrl, left_target, right_target);
 
-        /* 丢线检测 → 进入直行过弯阶段 */
-        if (!g_gs_line_detected) {
-            if (g_lost_start_ms == 0) {
-                g_lost_start_ms = g_sys_time_ms;
-            }
-            if (g_sys_time_ms - g_lost_start_ms > CORNER_LOST_MS) {
-                /* 判定为直角弯 */
-                g_state         = STATE_FWD;
-                g_fwd_start_ms  = g_sys_time_ms;
-                g_turn_dir      = (g_last_gs_pos > 0) ? 1 : -1;
-                g_turn_angle_deg = 0.0f;
-                Steer_Reset(&g_steer_ctrl);   /* 清转向 PID */
-            }
-        } else {
-            g_lost_start_ms = 0;  /* 线回来了, 重置 */
+        /* ---- 丢线检测 ---- */
+        if (lost_duration > LONG_LOST_MS) {
+            /* 长丢线: 判定为直角弯 → 陀螺仪转弯 */
+            g_state = STATE_TURN;
+            g_turn_elapsed_s = 0.0f;
+            g_turn_dir = (g_last_gs_pos > TURN_DIR_THRESHOLD) ? 1
+                       : (g_last_gs_pos < -TURN_DIR_THRESHOLD) ? -1 : 1;
+            /* 锁定当前 Yaw, 目标角 = 当前角 + dir × 87° */
+            Heading_Lock(&g_heading_ctrl, g_yaw);
+            Heading_SetTarget(&g_heading_ctrl,
+                g_yaw + g_turn_dir * TURN_TARGET_DEG);
+            Heading_SetEnabled(&g_heading_ctrl, 1);
+            Steer_Reset(&g_steer_ctrl);
+        } else if (lost_duration > SHORT_LOST_MS) {
+            /* 中丢线: 切角度环维持方向 */
+            g_state = STATE_HOLD;
+            Heading_Lock(&g_heading_ctrl, g_yaw);
+            Heading_SetEnabled(&g_heading_ctrl, 1);
+            Steer_Reset(&g_steer_ctrl);
         }
         break;
     }
 
     /* ================================================================
-     *  STATE_FWD: 丢线后直行一小段 (过弯心, 给旋转留空间)
+     *  STATE_HOLD: 短丢线 → 角度环锁定方向, 减速等线回来
      * ================================================================ */
-    case STATE_FWD: {
-        /* 直行, 速度稍降 */
-        float fwd_speed = TRACE_SLOW_SPEED_CM_S;
-        int16_t cur_pwm = (int16_t)(PWM_OFFSET + PWM_SLOPE * fwd_speed);
+    case STATE_HOLD: {
+        float hold_speed = HOLD_SPEED_CM_S;
+        int16_t cur_pwm = (int16_t)(PWM_OFFSET + PWM_SLOPE * hold_speed);
         g_speed_ctrl.left.base_pwm  = cur_pwm;
         g_speed_ctrl.right.base_pwm = cur_pwm;
-        Speed_SetTarget(&g_speed_ctrl, fwd_speed);
 
-        if (g_sys_time_ms - g_fwd_start_ms > CORNER_FWD_MS) {
-            /* 直行结束, 开始旋转 */
+        /* 航向 PID 维持丢线前方向 */
+        float heading_diff = Heading_Compute(&g_heading_ctrl, g_yaw, dt);
+        float left_target  = hold_speed + heading_diff / 20.0f;
+        float right_target = hold_speed - heading_diff / 20.0f;
+        if (left_target  < 3.0f)  left_target  = 3.0f;
+        if (right_target < 3.0f)  right_target = 3.0f;
+        Speed_SetDifferential(&g_speed_ctrl, left_target, right_target);
+
+        /* 线回来了 → 恢复巡线 */
+        if (g_gs_line_detected) {
+            g_state = STATE_FOLLOW;
+            g_lost_start_ms = 0;
+            Heading_SetEnabled(&g_heading_ctrl, 0);
+        }
+        /* 丢线升级为长丢线 → 直角弯 */
+        else if (lost_duration > LONG_LOST_MS) {
             g_state = STATE_TURN;
-            g_turn_angle_deg = 0.0f;
-            Speed_ResetDistance(&g_speed_ctrl);
+            g_turn_elapsed_s = 0.0f;
+            g_turn_dir = (g_last_gs_pos > TURN_DIR_THRESHOLD) ? 1
+                       : (g_last_gs_pos < -TURN_DIR_THRESHOLD) ? -1 : 1;
+            Heading_SetTarget(&g_heading_ctrl,
+                g_heading_ctrl.reference_yaw + g_turn_dir * TURN_TARGET_DEG);
         }
         break;
     }
 
     /* ================================================================
-     *  STATE_TURN: 原地旋转 ~85°, 编码器算角
+     *  STATE_TURN: 直角弯 → 陀螺仪闭环控角 + 灰度搜索回线
      * ================================================================ */
     case STATE_TURN: {
-        g_turn_angle_deg += ang_vel * dt;
+        g_turn_elapsed_s += dt;
 
-        /* 旋转: 一轮正转、一轮反转 = 原地 pivot
+        /* 转弯: 一轮正转、一轮反转 = 原地 pivot
          * 右转: 左轮正、右轮负; 左转: 左轮负、右轮正 */
-        float turn_spd = TRACE_TURN_SPEED_CM_S;
-        float left_target  =  g_turn_dir * turn_spd;
-        float right_target = -g_turn_dir * turn_spd;
-
+        float turn_spd = TURN_SPEED_CM_S;
         int16_t cur_pwm = (int16_t)(PWM_OFFSET + PWM_SLOPE * turn_spd);
         g_speed_ctrl.left.base_pwm  = cur_pwm;
         g_speed_ctrl.right.base_pwm = cur_pwm;
+
+        /* 用航向 PID 控制转弯角度 */
+        float heading_diff = Heading_Compute(&g_heading_ctrl, g_yaw, dt);
+        float left_target  =  g_turn_dir * turn_spd + heading_diff / 20.0f;
+        float right_target = -g_turn_dir * turn_spd - heading_diff / 20.0f;
+        if (left_target  >  turn_spd + 5.0f) left_target  =  turn_spd + 5.0f;
+        if (left_target  < -turn_spd - 5.0f) left_target  = -turn_spd - 5.0f;
+        if (right_target >  turn_spd + 5.0f) right_target =  turn_spd + 5.0f;
+        if (right_target < -turn_spd - 5.0f) right_target = -turn_spd - 5.0f;
         Speed_SetDifferential(&g_speed_ctrl, left_target, right_target);
 
-        /* 旋转到位 → 或线已回来 → 回到巡线 */
-        float abs_angle = (g_turn_angle_deg > 0)
-            ? g_turn_angle_deg : -g_turn_angle_deg;
-        if (abs_angle >= CORNER_TARGET_DEG || g_gs_line_detected) {
-            g_state          = STATE_FOLLOW;
-            g_lost_start_ms  = 0;
+        /* 退出条件1: 线回来了 (灰度重新捕捉到黑线) */
+        if (g_gs_line_detected) {
+            g_state = STATE_FOLLOW;
+            g_lost_start_ms = 0;
+            Heading_SetEnabled(&g_heading_ctrl, 0);
             Steer_Reset(&g_steer_ctrl);
             Speed_ResetDistance(&g_speed_ctrl);
-            g_current_target_speed = TRACE_FAST_SPEED_CM_S;
+            g_current_target_speed = TRACE_SLOW_SPEED_CM_S;  /* 出弯先慢速 */
+        }
+        /* 退出条件2: 转到目标角度 (线的位置太远灰度看不到, 但陀螺仪到位了) */
+        else if (fabsf(Heading_GetError(&g_heading_ctrl)) < 3.0f) {
+            g_state = STATE_FOLLOW;
+            g_lost_start_ms = 0;
+            Heading_SetEnabled(&g_heading_ctrl, 0);
+            Steer_Reset(&g_steer_ctrl);
+            Speed_ResetDistance(&g_speed_ctrl);
+            g_current_target_speed = TRACE_SLOW_SPEED_CM_S;
+        }
+        /* 退出条件3: 超时保护 */
+        else if (g_turn_elapsed_s > TURN_TIMEOUT_S) {
+            g_emergency_stop = 1;
+            Heading_SetEnabled(&g_heading_ctrl, 0);
+            Motor_Stop();
+            LCD_ShowString(0, 112, "TURN TIMEOUT!    ", RED, WHITE);
         }
         break;
     }
@@ -228,11 +283,11 @@ static void update(float dt)
         snprintf(buf, 32, "GS:%s E:%+4d  ", line_buf, (int)g_gs_position);
         LCD_ShowString(0, 32, buf, BLACK, WHITE);
 
-        /* 状态 + 速度 + 速度实测 */
+        /* 状态 + 速度 */
         const char *state_str;
         switch (g_state) {
             case STATE_FOLLOW: state_str = "FOLLOW "; break;
-            case STATE_FWD:    state_str = "FWD->  "; break;
+            case STATE_HOLD:   state_str = "HOLD   "; break;
             case STATE_TURN:   state_str = "TURN   "; break;
             default:           state_str = "???    "; break;
         }
@@ -242,19 +297,18 @@ static void update(float dt)
         snprintf(buf, 32, "VR:%.0f VL:%.0f cm/s", vR, vL);
         LCD_ShowString(0, 64, buf, BLACK, WHITE);
 
-        /* 转弯进度 + 电机 PWM */
-        if (g_state == STATE_TURN) {
-            float abs_ang = (g_turn_angle_deg > 0)
-                ? g_turn_angle_deg : -g_turn_angle_deg;
-            snprintf(buf, 32, "Turn:%2.0f/%.0f %s",
-                abs_ang, CORNER_TARGET_DEG,
-                (g_turn_dir > 0) ? "R" : "L");
+        /* 航向 + 转弯进度 */
+        if (g_state == STATE_TURN || g_state == STATE_HOLD) {
+            float hdg_err = Heading_GetError(&g_heading_ctrl);
+            snprintf(buf, 32, "Yaw:%+5.0f HdgE:%+4.0f",
+                g_yaw, hdg_err);
+            LCD_ShowString(0, 80, buf, BLACK, WHITE);
         } else {
             snprintf(buf, 32, "PWM L:%3d R:%3d  ", (int)pwm_a, (int)pwm_b);
+            LCD_ShowString(0, 80, buf, BLACK, WHITE);
         }
-        LCD_ShowString(0, 80, buf, BLACK, WHITE);
 
-        /* Yaw (MPU6050) + 距离 */
+        /* Yaw + 距离 */
         snprintf(buf, 32, "Yaw:%+5.0f D:%dcm",
             g_yaw, (int)(Speed_GetAverageDistance(&g_speed_ctrl) / 10));
         LCD_ShowString(0, 96, buf, BLACK, WHITE);
@@ -271,6 +325,7 @@ static void stop(void)
 {
     Speed_Stop(&g_speed_ctrl);
     Steer_SetEnabled(&g_steer_ctrl, 0);
+    Heading_SetEnabled(&g_heading_ctrl, 0);
     Motor_Stop();
     g_pwm_left  = 0;
     g_pwm_right = 0;
@@ -283,5 +338,5 @@ const ModeInterface mode_line_track = {
     .update  = update,
     .is_done = is_done,
     .stop    = stop,
-    .name    = "M2:TRACE+MPU",
+    .name    = "M2:TRACE+GYRO",
 };
