@@ -32,7 +32,13 @@ typedef enum {
     MODE_IDLE          = 0,   /**< M0: 待机调试 */
     MODE_STRAIGHT      = 1,   /**< M1: 直线行驶 (科目二) */
     MODE_TRACE         = 2,   /**< M2: 灰度巡线 (长方形120×90cm) */
-    MODE_COUNT         = 3,   /**< 模式总数 */
+    MODE_TURN_TEST     = 3,   /**< M3: 原地转弯测试 (90°/180°/360°) */
+    MODE_SQUARE        = 4,   /**< M4: 正方形轨迹 3 圈 */
+    MODE_ANGLE_MEMORY  = 5,   /**< M5: 角度记忆 + 自动回正 */
+    MODE_POS_MEMORY    = 6,   /**< M6: 位置记忆 + 自动回原点 */
+    MODE_CIRCLE        = 7,   /**< M7: 圆弧行驶 3 圈 + LED 指示 */
+    MODE_BACK_FORTH    = 8,   /**< M8: 前进后退 100cm × 3 */
+    MODE_COUNT         = 9,   /**< 模式总数 */
 } ModeID;
 
 /* ============================================================================

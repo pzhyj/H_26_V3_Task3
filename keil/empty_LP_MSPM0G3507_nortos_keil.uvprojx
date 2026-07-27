@@ -475,6 +475,11 @@
               <FilePath>..\Control\steer_controller.c</FilePath>
             </File>
             <File>
+              <FileName>motion_controller.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Control\motion_controller.c</FilePath>
+            </File>
+            <File>
               <FileName>mode_common.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Mode\mode_common.c</FilePath>
@@ -498,6 +503,36 @@
               <FileName>mode_straight.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Mode\mode_straight.c</FilePath>
+            </File>
+            <File>
+              <FileName>mode_turn_test.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Mode\mode_turn_test.c</FilePath>
+            </File>
+            <File>
+              <FileName>mode_square.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Mode\mode_square.c</FilePath>
+            </File>
+            <File>
+              <FileName>mode_angle_memory.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Mode\mode_angle_memory.c</FilePath>
+            </File>
+            <File>
+              <FileName>mode_position_memory.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Mode\mode_position_memory.c</FilePath>
+            </File>
+            <File>
+              <FileName>mode_circle.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Mode\mode_circle.c</FilePath>
+            </File>
+            <File>
+              <FileName>mode_back_forth.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Mode\mode_back_forth.c</FilePath>
             </File>
             <File>
               <FileName>pid.c</FileName>

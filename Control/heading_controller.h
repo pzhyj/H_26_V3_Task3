@@ -61,11 +61,20 @@ void Heading_Init(HeadingController *hc);
 void Heading_Lock(HeadingController *hc, float current_yaw);
 
 /**
- * @brief  设置目标航向角
+ * @brief  设置目标航向角 (绝对)
  * @param  hc       航向控制器
  * @param  target_yaw  目标偏航角 (度)
  */
 void Heading_SetTarget(HeadingController *hc, float target_yaw);
+
+/**
+ * @brief  设置相对转角 (原地 pivot)
+ * @param  hc        航向控制器
+ * @param  delta_deg 相对转角 (度, 正值=左转/逆时针, 负值=右转/顺时针)
+ * @note   内部计算 target = NormalizeAngle(current_yaw + delta_deg)
+ *         调用前应先 Heading_Lock() 设定参考方向
+ */
+void Heading_TurnBy(HeadingController *hc, float delta_deg);
 
 /**
  * @brief  执行航向 PID 计算

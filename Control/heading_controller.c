@@ -60,6 +60,13 @@ void Heading_SetTarget(HeadingController *hc, float target_yaw)
     PID_SetSetpoint(&hc->pid, 0.0f);
 }
 
+void Heading_TurnBy(HeadingController *hc, float delta_deg)
+{
+    /* 基于当前参考航向计算新目标 (而非当前 yaw, 避免累积误差) */
+    float target = NormalizeAngle(hc->reference_yaw + delta_deg);
+    Heading_SetTarget(hc, target);
+}
+
 float Heading_Compute(HeadingController *hc, float current_yaw, float dt)
 {
     hc->current_yaw = NormalizeAngle(current_yaw);

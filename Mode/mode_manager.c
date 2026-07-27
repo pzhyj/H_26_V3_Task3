@@ -11,11 +11,23 @@
 extern const ModeInterface mode_idle;
 extern const ModeInterface mode_straight;
 extern const ModeInterface mode_line_track;
+extern const ModeInterface mode_turn_test;
+extern const ModeInterface mode_square;
+extern const ModeInterface mode_angle_memory;
+extern const ModeInterface mode_position_memory;
+extern const ModeInterface mode_circle;
+extern const ModeInterface mode_back_forth;
 
 static const ModeInterface *g_modes[MODE_COUNT] = {
-    &mode_idle,          /* M0: 待机调试 */
-    &mode_straight,      /* M1: 直线行驶 */
-    &mode_line_track,    /* M2: 灰度巡线 */
+    &mode_idle,              /* M0: 待机调试 */
+    &mode_straight,          /* M1: 直线行驶 */
+    &mode_line_track,        /* M2: 灰度巡线 */
+    &mode_turn_test,         /* M3: 原地转弯测试 */
+    &mode_square,            /* M4: 正方形轨迹 3 圈 */
+    &mode_angle_memory,      /* M5: 角度记忆 + 自动回正 */
+    &mode_position_memory,   /* M6: 位置记忆 + 自动回原点 */
+    &mode_circle,            /* M7: 圆弧行驶 3 圈 + LED */
+    &mode_back_forth,        /* M8: 前进后退 100cm × 3 */
 };
 
 static uint8_t g_running = 0;  /* 当前模式是否在运行 */
