@@ -53,8 +53,8 @@ extern "C" {
 #define MOTION_PWM_OFFSET           120
 #define MOTION_PWM_SLOPE            9.1f
 
-/** 右轮PWM系数: >1.0=增强右轮 (JGB37-520右轮偏弱→低速右偏→需补偿) */
-#define MOTION_PWM_RIGHT_FACTOR     1.07f
+/** 右轮PWM系数: >1.0=增强右轮 (右轮弱→1.02增强2%) */
+#define MOTION_PWM_RIGHT_FACTOR     1.02f
 
 /** 默认转弯速度 (cm/s) */
 #define MOTION_DEFAULT_TURN_SPEED   10.0f
