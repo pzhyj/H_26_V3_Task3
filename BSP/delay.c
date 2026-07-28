@@ -1,6 +1,6 @@
 /**
  * @file    delay.c
- * @brief   基于 SysTick 的精确延时函数实现（MSPM0G3507 @ 32MHz）
+ * @brief   基于 SysTick 的精确延时函数实现（MSPM0G3507 @ 80MHz）
  *
  * 【实现原理详解】
  *   SysTick 是一个 24 位的向下递减计数器，递减到 0 后自动从 LOAD 重新加载。
@@ -25,8 +25,8 @@
  *
  * 【精度分析】
  *   @ 32MHz CPUCLK:
- *     - ticks/μs = CPUCLK_FREQ/1e6 = 32
- *     - 理论分辨率: 1/32MHz ≈ 31.25ns
+ *     - ticks/μs = CPUCLK_FREQ/1e6 = 80
+ *     - 理论分辨率: 1/80MHz ≈ 12.5ns
  *     - 实际精度: 约 ±2μs（含函数调用和 while 循环开销）
  */
 
@@ -43,7 +43,7 @@ volatile unsigned int delay_times = 0;
  * @param  __us  延时微秒数
  * @note   算法步骤:
  *          1. 计算目标计数 = __us × (CPUCLK_FREQ / 1,000,000)
- *                          = __us × 32 (因为 CPUCLK_FREQ = 32MHz)
+ *                          = __us × 80 (因为 CPUCLK_FREQ = 80MHz)
  *          2. 记录当前 SysTick->VAL 作为初始参考点
  *          3. 进入循环，反复读取当前 VAL:
  *             a. 如果 VAL 发生了变化:
@@ -65,7 +65,7 @@ void delay_us(unsigned long __us)
 
     /* 步骤1: 计算所需的 SysTick 计数值
      * ticks = 延时微秒数 × (CPUCLK_FREQ / 1,000,000)
-     *        = __us × 32  (因为 CPUCLK_FREQ = 32MHz) */
+     *        = __us × 80  (因为 CPUCLK_FREQ = 80MHz) */
     ticks = __us * (CPUCLK_FREQ / 1000000);
 
     /* 步骤2: 读取当前 SysTick 的 VAL 作为起始参考点 */
@@ -78,7 +78,7 @@ void delay_us(unsigned long __us)
         tnow = SysTick->VAL;
 
         /* 仅当计数值发生变化时才处理（减少不必要的计算）
-         * 在 32MHz 下，VAL 每 1μs 变化一次
+         * 在 80MHz 下，VAL 每 0.0125μs 变化一次 (80 ticks/μs)
          * 这个判断避免了在同一微秒内重复计算 */
         if (tnow != told)
         {

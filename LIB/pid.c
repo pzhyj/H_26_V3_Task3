@@ -1,6 +1,6 @@
 /**
  * @file    pid.c
- * @brief   通用增量式 PID 控制器实现
+ * @brief   通用位置式 PID 控制器实现 (Positional Form with Integral Separation)
  */
 
 #include "pid.h"
