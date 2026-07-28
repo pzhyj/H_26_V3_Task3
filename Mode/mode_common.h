@@ -38,7 +38,8 @@ typedef enum {
     MODE_POS_MEMORY    = 6,   /**< M6: 位置记忆 + 自动回原点 */
     MODE_CIRCLE        = 7,   /**< M7: 圆弧行驶 3 圈 + LED 指示 */
     MODE_BACK_FORTH    = 8,   /**< M8: 前进后退 100cm × 3 */
-    MODE_COUNT         = 9,   /**< 模式总数 */
+    MODE_PWM_CAL       = 9,   /**< M9: PWM 线性模型标定 */
+    MODE_COUNT         = 10,  /**< 模式总数 */
 } ModeID;
 
 /* ============================================================================

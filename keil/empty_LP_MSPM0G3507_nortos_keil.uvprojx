@@ -535,6 +535,11 @@
               <FilePath>..\Mode\mode_back_forth.c</FilePath>
             </File>
             <File>
+              <FileName>mode_pwm_calibrate.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Mode\mode_pwm_calibrate.c</FilePath>
+            </File>
+            <File>
               <FileName>pid.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\LIB\pid.c</FilePath>

@@ -17,6 +17,7 @@ extern const ModeInterface mode_angle_memory;
 extern const ModeInterface mode_position_memory;
 extern const ModeInterface mode_circle;
 extern const ModeInterface mode_back_forth;
+extern const ModeInterface mode_pwm_calibrate;
 
 static const ModeInterface *g_modes[MODE_COUNT] = {
     &mode_idle,              /* M0: 待机调试 */
@@ -28,6 +29,7 @@ static const ModeInterface *g_modes[MODE_COUNT] = {
     &mode_position_memory,   /* M6: 位置记忆 + 自动回原点 */
     &mode_circle,            /* M7: 圆弧行驶 3 圈 + LED */
     &mode_back_forth,        /* M8: 前进后退 100cm × 3 */
+    &mode_pwm_calibrate,     /* M9: PWM 线性模型标定 */
 };
 
 static uint8_t g_running = 0;  /* 当前模式是否在运行 */

@@ -30,6 +30,7 @@
  *   M6: 位置记忆 — 锁原点, 推走自动回位
  *   M7: 圆弧行驶 — R=50cm, 3 圈, 每圈 LED 亮 3s
  *   M8: 前进后退 — 100cm 往返 ×3
+ *   M9: PWM 标定 — 200→700, 线性回归算 OFFSET/SLOPE
  */
 
 #include "ti_msp_dl_config.h"

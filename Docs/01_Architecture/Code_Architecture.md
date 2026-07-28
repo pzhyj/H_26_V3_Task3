@@ -33,6 +33,13 @@
 - **M0 待机调试**: 所有传感器数据实时显示在 LCD 上，电机自检与平衡测试
 - **M1 直线行驶**: 速度 PID 内环 + 编码器航向纠正外环，行驶指定距离
 - **M2 灰度巡线**: 灰度转向 PID + 三状态机直角转弯，沿长方形轨迹行驶
+- **M3 原地转弯测试**: 90度/180度/360度往返, 验证陀螺仪角度环精度
+- **M4 正方形轨迹**: 100cm x 4边 x 3圈, 验证走直线+转90度组合精度
+- **M5 角度记忆**: 锁定当前Yaw, 外力推歪后自动pivot回正, 持续监控60s
+- **M6 位置记忆**: 锁原点(x,y,theta), 推走后几何导航(atan2)回位, 持续监控
+- **M7 顺时针圆弧**: R=50cm, 3圈, 每圈完成PB22 LED亮3秒, ARC_RADIUS_CM可调
+- **M8 前进后退**: +100cm→停1s→-100cm→停1s, 循环3次, 验证正反转距离控制
+- **M9 PWM标定**: 固定PWM 200→700步进, 采稳态速度, 线性回归算OFFSET/SLOPE
 
 ### 1.2 硬件清单
 
@@ -175,6 +182,13 @@ ModuleTest/                            [项目根目录]
 |   |-- mode_idle.c                    [APP] M0 待机调试: 10行 LCD 传感器显示
 |   |-- mode_straight.c                [APP] M1 直线行驶: 速度PID + 编码器航向纠正
 |   |-- mode_line_track.c             [APP] M2 灰度巡线: 三状态机 + 直角转弯
+|   |-- mode_turn_test.c              [APP] M3 原地转弯: 90°/180°/360° 往返
+|   |-- mode_square.c                 [APP] M4 正方形轨迹: 100cm×4边×3圈
+|   |-- mode_angle_memory.c           [APP] M5 角度记忆: 锁定Yaw后自动pivot回正
+|   |-- mode_position_memory.c        [APP] M6 位置记忆: 锁原点后几何导航回位
+|   |-- mode_circle.c                 [APP] M7 顺时针圆弧: R=50cm 3圈
+|   |-- mode_back_forth.c             [APP] M8 前进后退: ±100cm循环3次
+|   |-- mode_pwm_calibrate.c          [APP] M9 PWM标定: 步进采稳态速度线性回归
 |
 |-- Control/                           [Control] 控制器层
 |   |-- speed_controller.h             [Control] 双轮速度控制 API + 参数
