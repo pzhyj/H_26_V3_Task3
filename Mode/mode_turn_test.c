@@ -13,7 +13,10 @@
 #include "../BSP/mpu6050.h"
 #include <math.h>
 
-#define TURN_SPEED          10.0f
+/** 转弯速度 (cm/s) — 原地 pivot 旋转速度
+ *  调大: 转弯更快; 调小: 更精确
+ *  推荐范围: 8~18 */
+#define TURN_SPEED          15.0f
 #define WAIT_1S             1000
 #define WAIT_3S             3000
 #define TIMEOUT_S           120.0f

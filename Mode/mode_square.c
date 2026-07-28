@@ -14,7 +14,10 @@
 #include <math.h>
 
 #define SQUARE_SIDE_CM      100.0f
-#define SQUARE_SPEED        30.0f
+/** 直行速度 (cm/s) — 正方形每边的巡航速度
+ *  调大: 跑更快; 调小: 更精确的转弯衔接
+ *  推荐范围: 25~50 */
+#define SQUARE_SPEED        40.0f
 #define SQUARE_TURN_DEG     90.0f
 #define SQUARE_TOTAL_SEG    12      /* 3圈 × 4边 */
 #define SQUARE_TIMEOUT_S    120.0f

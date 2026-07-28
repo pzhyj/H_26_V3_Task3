@@ -27,7 +27,10 @@
 #define ARC_RADIUS_CM           50.0f   /* 圆弧半径 (cm) */
 /* ═══════════════════════════════════════════════════════════════ */
 
-#define ARC_SPEED               25.0f   /* 线速度 (cm/s) */
+/** 圆弧线速度 (cm/s) — 沿圆周行驶的线速度
+ *  调大: 画圆更快; 调小: 更精确的圆形轨迹
+ *  推荐范围: 20~40 */
+#define ARC_SPEED               35.0f
 #define ARC_CYCLES              3       /* 重复圈数 */
 #define ARC_LED_ON_MS           3000    /* LED 亮 3 秒 */
 #define ARC_TIMEOUT_S           120.0f

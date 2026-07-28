@@ -11,8 +11,10 @@
 #include <math.h>
 
 #define BF_DIST_CM          100.0f
-#define BF_FWD_SPEED         25.0f
-#define BF_REV_SPEED         20.0f
+/** 前进速度 (cm/s) — 推荐范围 25~45 */
+#define BF_FWD_SPEED         35.0f
+/** 后退速度 (cm/s) — 比前进慢以确保稳定, 推荐范围 15~30 */
+#define BF_REV_SPEED         25.0f
 #define BF_WAIT_MS           1000
 #define BF_CYCLES            3
 #define BF_TIMEOUT_S         60.0f
