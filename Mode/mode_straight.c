@@ -42,7 +42,7 @@
 
 /* ---- 左右轮动力平衡 (右轮偏弱, 需增强) ---- */
 #define PWM_BALANCE_L_MINUS_R       0      /* 不用固定偏移, 靠系数补偿 */
-#define PWM_RIGHT_FACTOR            1.02f  /* >1.0=增强右轮 (右轮弱→需补偿) */
+#define PWM_RIGHT_FACTOR            1.01f  /* >1.0=增强右轮 (右轮弱→需补偿) */
 
 /* ---- 终点减速: d_brake = v²/(2a), 剩余<刹车距→线性降速 ---- */
 #define DECEL_CM_S2                 25.0f
