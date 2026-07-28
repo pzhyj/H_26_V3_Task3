@@ -53,7 +53,7 @@ extern "C" {
 #define MOTION_DEFAULT_TURN_SPEED   10.0f
 
 /** 轮距 (mm), 用于里程计和圆弧计算 */
-#define MOTION_TRACK_WIDTH_MM       208.0f
+#define MOTION_TRACK_WIDTH_MM       220.0f
 
 /** 最大 PWM 值 */
 #define MOTION_PWM_MAX              999

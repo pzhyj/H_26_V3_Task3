@@ -32,7 +32,7 @@
 #define PWM_SLOPE                  9.1f
 
 /* ---- 直角弯参数 ---- */
-#define TRACK_WIDTH_MM             208.0f
+#define TRACK_WIDTH_MM             220.0f
 #define SHORT_LOST_MS              60      /* 短丢线→忽略噪声 */
 #define LONG_LOST_MS               200     /* 长丢线→判定直角弯, 触发陀螺仪转弯 */
 #define TURN_TARGET_DEG            87.0f   /* 目标转角 (略<90°, 留余量给灰度捕捉) */

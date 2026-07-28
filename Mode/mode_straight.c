@@ -33,7 +33,7 @@
 #define PWM_SLOPE                   9.1f    /* 每 cm/s 需要的 PWM */
 
 /* ---- 编码器航向纠正参数 ---- */
-#define TRACK_WIDTH_MM              208.0f
+#define TRACK_WIDTH_MM              220.0f
 #define ENC_HEADING_KP              0.2f
 #define ENC_HEADING_DEADZONE_DEG_S  3.0f
 #define ENC_HEADING_MAX_CORRECTION  10.0f

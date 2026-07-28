@@ -29,11 +29,11 @@ extern "C" {
  */
 
 /* ---- 物理参数 ---- */
-#define WHEEL_DIAMETER_MM      48.0f
-#define WHEEL_CIRCUMFERENCE_MM 150.80f   /* π×48 */
-#define ENCODER_PPR            520       /* 双边沿计数: 13PPR×20减速比×2边沿=520 */
-#define ENCODER_MM_PER_PULSE   0.299f    /* 标定: 200/194×0.290 */
-#define TRACK_WIDTH_MM         208.0f    /* 左右轮中心间距 (用户实测) */
+#define WHEEL_DIAMETER_MM      68.0f
+#define WHEEL_CIRCUMFERENCE_MM 213.63f   /* π×68 */
+#define ENCODER_PPR            414       /* 双边沿计数: 11PPR×18.8减速比×2边沿≈414 */
+#define ENCODER_MM_PER_PULSE   0.516f    /* 理论: 213.63/414≈0.516, 需实测标定 */
+#define TRACK_WIDTH_MM         220.0f    /* 左右轮中心间距 (用户实测) */
 
 /* ---- 数据结构 ---- */
 typedef struct {
