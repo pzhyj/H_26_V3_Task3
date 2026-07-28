@@ -49,21 +49,34 @@ void ModeMgr_Init(void)
 }
 
 /**
- * @brief  处理按键事件
+ * @brief  处理按键事件 — 模式切换和启停控制
+ *
+ * 按键行为定义:
+ *   短按 (<500ms):
+ *     - 模式未运行时: 启动当前模式 (先 init 再运行)
+ *     - 模式运行中:   停止当前模式并重新 init (刷新显示, 等待再次启动)
+ *   长按 (500ms~5s):
+ *     - 停止当前模式 → 切换到下一个 → init 显示信息 (但不自动启动!)
+ *     - 用户需再短按一次才会启动新选中的模式
+ *   双击 (<500ms×2, 间隔<400ms):
+ *     - 紧急停车 (停止 + 切回 M0 + 置急停标志)
+ *   超长按 (>5s):
+ *     - 强制回到 M0 待机 (清除急停)
  */
 void ModeMgr_HandleKey(KeyEvent event)
 {
     switch (event) {
     case KEY_EVENT_SHORT:
-        /* 短按: 启动/停止 */
+        /* 短按: 启动/停止
+         * 运行中 → 停止并刷新显示; 停止中 → 启动 */
         if (g_running) {
-            /* 停止当前模式 */
+            /* 停止当前模式, 重新 init 以刷新 LCD 显示
+             * (此时模式只是显示了信息, 并未在运行) */
             g_modes[g_current_mode]->stop();
-            g_running = 0;
-            /* 重新初始化模式 (复位参数) */
             g_modes[g_current_mode]->init();
+            g_running = 0;
         } else {
-            /* 启动当前模式 */
+            /* 启动: 清除急停标志 → 重新 init (确保参数复位) → 开始运行 */
             g_emergency_stop = 0;
             g_modes[g_current_mode]->init();
             g_running = 1;
@@ -71,18 +84,24 @@ void ModeMgr_HandleKey(KeyEvent event)
         break;
 
     case KEY_EVENT_LONG:
-        /* 长按: 切换模式 (运行中自动停止并切换) */
+        /* 长按: 切换到下一个模式 (仅显示信息, 不自动启动)
+         * 这样用户可以先查看模式信息, 确认后再短按启动。
+         *
+         * ⚠️ 变更前: 长按后自动 init 并可直接运行
+         *   变更后: 长按后 init 显示但不运行, 需短按才能启动 */
         if (g_running) {
             g_modes[g_current_mode]->stop();
             Motor_Stop();
             g_running = 0;
         }
+        /* 循环切换到下一个模式 */
         g_current_mode = (g_current_mode + 1) % MODE_COUNT;
+        /* init 显示模式信息, 但 g_running=0 不启动 */
         g_modes[g_current_mode]->init();
         break;
 
     case KEY_EVENT_DOUBLE:
-        /* 双击: 紧急停车 (切回 M0 并显示状态) */
+        /* 双击: 紧急停车 — 无论当前状态, 立即刹车 + 切回 M0 */
         g_emergency_stop = 1;
         g_running = 0;
         g_modes[g_current_mode]->stop();
@@ -92,7 +111,7 @@ void ModeMgr_HandleKey(KeyEvent event)
         break;
 
     case KEY_EVENT_VERYLONG:
-        /* 超长按: 强制回到待机调试模式 */
+        /* 超长按: 强制回到 M0 待机 (清除急停标志, 恢复正常状态) */
         if (g_running) {
             g_modes[g_current_mode]->stop();
             Motor_Stop();
@@ -116,6 +135,11 @@ const char *ModeMgr_GetName(void)
 uint8_t ModeMgr_IsRunning(void)
 {
     return g_running;
+}
+
+void ModeMgr_SetRunning(uint8_t running)
+{
+    g_running = running;
 }
 
 /* ============================================================================

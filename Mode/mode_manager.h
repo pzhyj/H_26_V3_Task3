@@ -37,8 +37,16 @@ const char *ModeMgr_GetName(void);
 
 /**
  * @brief  检查当前模式是否运行中
+ * @return 1=运行中, 0=已停止
  */
 uint8_t ModeMgr_IsRunning(void);
+
+/**
+ * @brief  设置当前模式运行状态
+ * @param  running  1=运行, 0=停止
+ * @note   模式完成后由 main.c 调用, 将运行状态置为停止
+ */
+void ModeMgr_SetRunning(uint8_t running);
 
 #ifdef __cplusplus
 }

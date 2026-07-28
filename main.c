@@ -304,13 +304,23 @@ int main(void)
             ModeMgr_HandleKey(key_ev);
         }
 
-        /* ---- 5. 模式运行 ---- */
+        /* ---- 5. 模式运行 ----
+         * 始终调用 update() 以保持 LCD/传感器数据刷新,
+         * 但仅在 g_running=1 时允许电机控制。
+         * M0 待机模式通过 ModeMgr_IsRunning() 始终为 0 来禁止电机,
+         * 但 update() 仍会在主循环中刷新传感器数据到 LCD。 */
         mode_if = Mode_GetInterface(g_current_mode);
         if (mode_if && !g_emergency_stop) {
-            mode_if->update(dt);
-            if (mode_if->is_done()) {
-                mode_if->stop();
-                Motor_Stop();
+            /* 对于非 M0 模式, 需要检查是否已启动 (短按启动后 g_running=1) */
+            if (ModeMgr_IsRunning() || g_current_mode == MODE_IDLE) {
+                mode_if->update(dt);
+                if (mode_if->is_done()) {
+                    mode_if->stop();
+                    Motor_Stop();
+                    /* 模式已完成 → 停止运行状态, 回到"显示信息"模式
+                     * 用户需再次短按才能重新启动 */
+                    ModeMgr_SetRunning(0);
+                }
             }
         }
 
