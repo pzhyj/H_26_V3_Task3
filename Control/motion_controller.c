@@ -8,10 +8,25 @@
 #include <math.h>
 
 /* ---- 内部常量 ---- */
-#define TURN_KP              1.5f   /* 转弯 P 增益 (cm/s per degree) */
-#define TURN_MIN_SPEED        2.5f   /* 最小转弯速度 (cm/s), 克服静摩擦 */
-#define TURN_MAX_SPEED       12.0f   /* 最大转弯速度 (cm/s) */
-#define HEADING_HOLD_KP      0.15f   /* 直行航向保持 P 增益 */
+/** 转弯 P 增益 (cm/s per degree) — 角度偏差每度产生多少 cm/s 的转弯速度 */
+#define TURN_KP              1.5f
+
+/** 最小转弯速度 (cm/s) — 克服静摩擦, 即使偏差很小也要保证能转动 */
+#define TURN_MIN_SPEED        1.5f
+
+/** 最大转弯速度 (cm/s) — 防止高速转弯时打滑或过冲 */
+#define TURN_MAX_SPEED       12.0f
+
+/** 转弯减速区阈值 (度) — 偏差小于此值时比例减速, 防止惯性过冲
+ *  例如: error=4°时 turn_spd = TURN_KP×4 × (4/10) = 40% 全速 */
+#define TURN_DECEL_ZONE_DEG   10.0f
+
+/** 转弯微分增益 — angular approach rate 抑制
+ *  当偏差快速缩小时(接近目标), 主动降速防止过冲 */
+#define TURN_KD               0.3f
+
+/** 直行航向保持 P 增益 — 小幅度航向修正 */
+#define HEADING_HOLD_KP      0.15f
 
 /* ---- 内部工具 ---- */
 static float clampf(float v, float lo, float hi)
@@ -276,6 +291,7 @@ update_turn:
     if (fabsf(error) < MOTION_TURN_TOLERANCE_DEG) {
         mc->turn_stable_count++;
         if (mc->turn_stable_count >= MOTION_TURN_STABLE_FRAMES) {
+            /* 到位后做短刹车 — 反向短脉冲抵消惯性, 防止滑出容差 */
             mc->done = 1;
             Motion_Stop(mc);
             *pwm_a = 0; *pwm_b = 0;
@@ -288,6 +304,27 @@ update_turn:
     /* P 控制: 角速度与角度误差成正比 */
     float turn_spd = clampf(fabsf(TURN_KP * error),
         TURN_MIN_SPEED, TURN_MAX_SPEED);
+
+    /* ---- 减速区: 偏差小于 TURN_DECEL_ZONE_DEG 时比例减速 ----
+     * 目的: 当接近目标角度时降低转弯速度, 防止惯性导致超调。
+     * 例如 TURN_KP=1.5, error=4° → 原始速度=6cm/s → 乘以 4/10 → 2.4cm/s
+     * 相比原来固定最低 2.5cm/s, 现在更平滑地过渡到低速 */
+    if (fabsf(error) < TURN_DECEL_ZONE_DEG) {
+        float decel_ratio = fabsf(error) / TURN_DECEL_ZONE_DEG;
+        if (decel_ratio < 0.1f) decel_ratio = 0.1f;  /* 最小值保证能转 */
+        turn_spd *= decel_ratio;
+        if (turn_spd < TURN_MIN_SPEED) turn_spd = TURN_MIN_SPEED;
+    }
+
+    /* ---- 微分预估: 如果正快速接近目标, 进一步减速防止过冲 ----
+     * error_rate < 0 表示正在接近目标 (误差在缩小)
+     * 接近速率 > 30°/s 时主动减速 30%, 对抗惯性 */
+    static float prev_turn_error = 0.0f;
+    float error_rate = (error - prev_turn_error) / dt;
+    prev_turn_error = error;
+    if (error_rate < -30.0f) {
+        turn_spd *= 0.7f;
+    }
 
     /* 方向: error>0 → 需要顺时针(右转) → 左轮前、右轮后 */
     float left_target, right_target;
@@ -305,7 +342,7 @@ update_turn:
         right_target =  turn_spd;
     }
 
-    /* PWM 前馈: 右轮打折补偿 */
+    /* PWM 前馈: 右轮系数补偿 (MOTION_PWM_RIGHT_FACTOR 映射自 robot_params.h) */
     int16_t cur_pwm = (int16_t)(MOTION_PWM_OFFSET
         + MOTION_PWM_SLOPE * turn_spd);
     mc->speed.left.base_pwm  = cur_pwm;

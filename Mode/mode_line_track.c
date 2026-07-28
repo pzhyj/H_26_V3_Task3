@@ -53,6 +53,8 @@ static float g_turn_elapsed_s;      /* 转弯阶段计时 */
 static int8_t g_turn_dir;           /* 1=右转, -1=左转 */
 static uint32_t g_lost_start_ms;
 static int16_t g_last_gs_pos;       /* 丢线前最后位置, 判转弯方向 */
+static uint8_t g_motor_dir_a;       /* 左轮方向 (STATE_TURN 中动态设置) */
+static uint8_t g_motor_dir_b;       /* 右轮方向 */
 
 static void init(void)
 {
@@ -212,21 +214,42 @@ static void update(float dt)
     case STATE_TURN: {
         g_turn_elapsed_s += dt;
 
-        /* 转弯: 一轮正转、一轮反转 = 原地 pivot
-         * 右转: 左轮正、右轮负; 左转: 左轮负、右轮正 */
+        /* 转弯: 一轮正转、一轮反转 = 原地 pivot turn
+         * 方向由 g_turn_dir 决定, 速度目标全部为正值
+         * (方向通过 Motor_Set_Speed 的 dir_a/dir_b 参数控制)
+         *
+         * 右转 (g_turn_dir=1):  左轮 FWD, 右轮 REV
+         * 左转 (g_turn_dir=-1): 左轮 REV, 右轮 FWD
+         *
+         * ⚠️ 修复前: Motor_Set_Speed 永远传 MOTOR_DIR_FWD,
+         *   导致 STATE_TURN 中反转轮不转, 转弯无力 */
         float turn_spd = TURN_SPEED_CM_S;
         int16_t cur_pwm = (int16_t)(ROBOT_PWM_OFFSET + ROBOT_PWM_SLOPE * turn_spd);
         g_speed_ctrl.left.base_pwm  = cur_pwm;
         g_speed_ctrl.right.base_pwm = cur_pwm;
 
-        /* 用航向 PID 控制转弯角度 */
+        /* 设置转弯方向 */
+        if (g_turn_dir > 0) {
+            /* 右转: 左前右后 */
+            g_motor_dir_a = MOTOR_DIR_FWD;
+            g_motor_dir_b = MOTOR_DIR_REV;
+        } else {
+            /* 左转: 左后右前 */
+            g_motor_dir_a = MOTOR_DIR_REV;
+            g_motor_dir_b = MOTOR_DIR_FWD;
+        }
+
+        /* 用航向 PID 控制转弯角度 — 修正量为差速叠加
+         * 速度目标全部正值, 方向由上面的 dir_a/dir_b 控制 */
         float heading_diff = Heading_Compute(&g_heading_ctrl, g_yaw, dt);
-        float left_target  =  g_turn_dir * turn_spd + heading_diff / 20.0f;
-        float right_target = -g_turn_dir * turn_spd - heading_diff / 20.0f;
-        if (left_target  >  turn_spd + 5.0f) left_target  =  turn_spd + 5.0f;
-        if (left_target  < -turn_spd - 5.0f) left_target  = -turn_spd - 5.0f;
-        if (right_target >  turn_spd + 5.0f) right_target =  turn_spd + 5.0f;
-        if (right_target < -turn_spd - 5.0f) right_target = -turn_spd - 5.0f;
+        float left_target  = turn_spd + heading_diff / 20.0f;
+        float right_target = turn_spd - heading_diff / 20.0f;
+        /* 限幅: 单轮速度不超过基准的 150% */
+        float spd_max = turn_spd * 1.5f;
+        if (left_target  > spd_max) left_target  = spd_max;
+        if (left_target  < 1.0f)   left_target  = 1.0f;
+        if (right_target > spd_max) right_target = spd_max;
+        if (right_target < 1.0f)   right_target  = 1.0f;
         Speed_SetDifferential(&g_speed_ctrl, left_target, right_target);
 
         /* 退出条件1: 线回来了 (灰度重新捕捉到黑线) */
@@ -258,10 +281,14 @@ static void update(float dt)
     }
     } /* end switch */
 
-    /* ---- 速度 PID + 驱动 ---- */
+    /* ---- 速度 PID + 驱动 ----
+     * ⚠️ STATE_TURN 中需要根据 g_turn_dir 动态设置方向,
+     *   否则转弯时反转的轮子不会转 */
     Speed_ControlUpdate(&g_speed_ctrl, dt, &pwm_a, &pwm_b);
     if (!g_emergency_stop) {
-        Motor_Set_Speed(pwm_a, pwm_b, MOTOR_DIR_FWD, MOTOR_DIR_FWD);
+        uint8_t dir_a = (g_state == STATE_TURN) ? g_motor_dir_a : MOTOR_DIR_FWD;
+        uint8_t dir_b = (g_state == STATE_TURN) ? g_motor_dir_b : MOTOR_DIR_FWD;
+        Motor_Set_Speed(pwm_a, pwm_b, dir_a, dir_b);
         g_pwm_left  = pwm_a;
         g_pwm_right = pwm_b;
     }
