@@ -20,6 +20,7 @@
 #include "../Control/robot_params.h"
 #include "../BSP/motor.h"
 #include "../BSP/lcd_st7735s.h"
+#include "../BSP/lcd_ui.h"
 #include "../BSP/mpu6050.h"
 #include <math.h>
 
@@ -144,13 +145,9 @@ static void init(void)
      *   编码器中断窗口 < 0.5μs, I2C 竞争的影响可忽略。
      *   保持 MPU6050 开启以便使用航向锁定功能。 */
 
-    LCD_Clear(WHITE);
-    LCD_ShowString(0, 0, "M1:STRAIGHT   [■]", BLACK, WHITE);
-    snprintf(buf, 32, "Tgt: %dcm %dcm/s ",
-        (int)STRAIGHT_TARGET_DIST_CM, (int)STRAIGHT_TARGET_SPEED_CM_S);
-    LCD_ShowString(0, 16, buf, BLACK, WHITE);
-    LCD_ShowString(0, 112, "[SHORT]=STOP     ", BLACK, WHITE);
-    LCD_ShowString(0, 144, "MPU+YAW LOCK ON  ", GRAY, WHITE);
+    UI_ClearScreen();
+    UI_DrawHeader("M1 STRAIGHT", 0);
+    LCD_ShowString(0, 144, "[SHORT]=START    ", UI_TEXT_DIM, UI_BG);
 }
 
 static void update(float dt)
@@ -284,29 +281,77 @@ static void update(float dt)
         g_pwm_right = pwm_b;
     }
 
-    /* ---- 5. LCD 刷新 (每 200ms) ---- */
+    /* ---- 5. LCD 刷新 (每 200ms) — 全面数据显示 ----
+     * 布局 (Y 坐标):
+     *   Y=20 Tgt:200cm 70cm/s   目标距离+速度
+     *   Y=26 ████████░░         进度条 (4px)
+     *   Y=34 Dist 174/200 Rm:26 已走/剩余
+     *   Y=46 Spd L:68.2 R:67.8  实时左右速度
+     *   Y=58 PWM L:680  R:687   左右PWM
+     *   Y=70 Yaw +0.3 Ref +0.0  当前Yaw/锁定参考
+     *   Y=82 YawE +0.3 Cor +0.8 航向偏差/修正量
+     *   Y=94 AngVel +0.5 deg/s  编码器角速率
+     *   Y=106 L/R 1.01 Brk:OFF  行程比/刹车状态
+     *   Y=118 Time   3.2s        已用时间
+     *   底部: 状态栏 [●]STOP */
     static uint8_t lcd_tick = 0;
     if (++lcd_tick >= 20) {
         lcd_tick = 0;
 
-        snprintf(buf, 32, "Dist %3d/%3d R%3dcm",
+        /* 目标行 */
+        snprintf(buf, 32, "Tgt:%3dcm %2.0fcm/s     ",
+            (int)STRAIGHT_TARGET_DIST_CM, STRAIGHT_TARGET_SPEED_CM_S);
+        LCD_ShowString(0, 20, buf, UI_TEXT, UI_BG);
+
+        /* 进度条 */
+        float progress = (float)dist_mm / (float)g_target_distance_mm;
+        if (progress > 1.0f) progress = 1.0f;
+        UI_DrawProgressBar(26, progress, UI_ACCENT);
+
+        /* 距离信息 */
+        snprintf(buf, 32, "Dist%4d/%4d Rm:%3dcm",
             (int)(dist_mm / 10), (int)STRAIGHT_TARGET_DIST_CM,
             (int)(remaining_mm / 10));
-        LCD_ShowString(0, 32, buf, BLACK, WHITE);
+        LCD_ShowString(0, 34, buf, UI_TEXT, UI_BG);
 
-        snprintf(buf, 32, "PWM L:%3d R:%3d   ",
-            (int)pwm_a, (int)pwm_b);
-        LCD_ShowString(0, 48, buf, BLACK, WHITE);
+        /* 实时速度 */
+        snprintf(buf, 32, "Spd L:%5.1f R:%5.1f cm/s", vL, vR);
+        LCD_ShowString(0, 46, buf, UI_TEXT, UI_BG);
 
-        snprintf(buf, 32, "Spd %.0f/%.0f cm/s ",
-            vL, vR);
-        LCD_ShowString(0, 64, buf, BLACK, WHITE);
+        /* PWM 输出 */
+        snprintf(buf, 32, "PWM L:%4d  R:%4d     ", (int)pwm_a, (int)pwm_b);
+        LCD_ShowString(0, 58, buf, UI_TEXT_DIM, UI_BG);
 
-        snprintf(buf, 32, "AngVel %+5.1f deg/s", g_enc_ang_vel);
-        LCD_ShowString(0, 80, buf, BLACK, WHITE);
+        /* 航向信息 */
+        float yaw_err = g_yaw - g_yaw_ref;
+        while (yaw_err >  180.0f) yaw_err -= 360.0f;
+        while (yaw_err < -180.0f) yaw_err += 360.0f;
+        snprintf(buf, 32, "Yaw%+5.1f Ref%+5.1f    ", g_yaw, g_yaw_ref);
+        LCD_ShowString(0, 70, buf, UI_BLUE, UI_BG);
 
-        snprintf(buf, 32, "Corr %+5.1f cm/s  ", correction);
-        LCD_ShowString(0, 96, buf, BLACK, WHITE);
+        /* 航向偏差 + 纠正量 */
+        snprintf(buf, 32, "YawE%+5.1f Cor%+5.1f c/s",
+            yaw_err, correction);
+        LCD_ShowString(0, 82, buf, UI_TEXT, UI_BG);
+
+        /* 编码器角速率 */
+        snprintf(buf, 32, "AngVel %+5.1f deg/s    ", g_enc_ang_vel);
+        LCD_ShowString(0, 94, buf, UI_TEXT_DIM, UI_BG);
+
+        /* 左右轮行程比 (诊断动力平衡) */
+        int32_t dist_l = Speed_GetLeftDistance(&g_speed_ctrl);
+        int32_t dist_r = Speed_GetRightDistance(&g_speed_ctrl);
+        float lr = (dist_r > 10) ? (float)dist_l / (float)dist_r : 1.0f;
+        snprintf(buf, 32, "L/R %5.3f Brk:%s      ",
+            lr, (remaining_mm < ROBOT_HARD_BRAKE_DIST_MM) ? "ON " : "OFF");
+        LCD_ShowString(0, 106, buf, UI_TEXT_DIM, UI_BG);
+
+        /* 已用时间 */
+        snprintf(buf, 32, "Time %5.1f s          ", g_elapsed_s);
+        LCD_ShowString(0, 118, buf, UI_TEXT_DIM, UI_BG);
+
+        /* 状态栏 */
+        UI_DrawStatusBar("[●]STOP");
     }
 }
 
