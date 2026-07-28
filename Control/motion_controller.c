@@ -215,6 +215,14 @@ update_straight:
         return 1;
     }
 
+    /* 硬刹车: 最后 3cm 直接刹停, 避免低速爬行跑偏 */
+    if (remaining < MOTION_HARD_BRAKE_DIST_MM) {
+        mc->done = 1;
+        Motion_Stop(mc);
+        *pwm_a = 0; *pwm_b = 0;
+        return 1;
+    }
+
     /* 减速段: 梯形速度曲线 — 接近终点线性降速 */
     float braking_dist_mm = (mc->cmd_speed * mc->cmd_speed)
                           / (2.0f * MOTION_DECEL_CM_S2) * 10.0f;
@@ -229,11 +237,11 @@ update_straight:
         mc->current_speed = mc->cmd_speed;
     }
 
-    /* BASE_PWM 前馈 */
+    /* BASE_PWM 前馈: 右轮打折补偿 */
     int16_t cur_pwm = (int16_t)(MOTION_PWM_OFFSET
         + MOTION_PWM_SLOPE * mc->current_speed);
     mc->speed.left.base_pwm  = cur_pwm;
-    mc->speed.right.base_pwm = cur_pwm;
+    mc->speed.right.base_pwm = (int16_t)(cur_pwm * MOTION_PWM_RIGHT_FACTOR);
 
     /* 航向保持: 简单 P 修正 (Heading PID 不可用于直行, 它用于锁定角度) */
     float heading_err;
@@ -297,11 +305,11 @@ update_turn:
         right_target =  turn_spd;
     }
 
-    /* PWM 前馈 */
+    /* PWM 前馈: 右轮打折补偿 */
     int16_t cur_pwm = (int16_t)(MOTION_PWM_OFFSET
         + MOTION_PWM_SLOPE * turn_spd);
     mc->speed.left.base_pwm  = cur_pwm;
-    mc->speed.right.base_pwm = cur_pwm;
+    mc->speed.right.base_pwm = (int16_t)(cur_pwm * MOTION_PWM_RIGHT_FACTOR);
 
     Speed_SetDifferential(&mc->speed, left_target, right_target);
     Speed_ControlUpdate(&mc->speed, dt, pwm_a, pwm_b);
@@ -350,7 +358,7 @@ update_arc:
     int16_t cur_pwm = (int16_t)(MOTION_PWM_OFFSET
         + MOTION_PWM_SLOPE * mc->cmd_speed);
     mc->speed.left.base_pwm  = cur_pwm;
-    mc->speed.right.base_pwm = cur_pwm;
+    mc->speed.right.base_pwm = (int16_t)(cur_pwm * MOTION_PWM_RIGHT_FACTOR);
 
     Speed_SetDifferential(&mc->speed, vL, vR);
     Speed_ControlUpdate(&mc->speed, dt, pwm_a, pwm_b);

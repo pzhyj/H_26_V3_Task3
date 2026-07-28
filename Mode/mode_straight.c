@@ -29,21 +29,25 @@
 #define STRAIGHT_STALL_MS           500
 
 /* ---- PWM 线性模型: BASE_PWM = PWM_OFFSET + PWM_SLOPE × 速度(cm/s) ---- */
+/* ⚠️ JGB37-520 待标定: 以下值为 MG310 旧值, 需实测更新 */
 #define PWM_OFFSET                  120     /* 静摩擦补偿 */
 #define PWM_SLOPE                   9.1f    /* 每 cm/s 需要的 PWM */
 
 /* ---- 编码器航向纠正参数 ---- */
 #define TRACK_WIDTH_MM              220.0f
 #define ENC_HEADING_KP              0.2f
-#define ENC_HEADING_DEADZONE_DEG_S  3.0f
-#define ENC_HEADING_MAX_CORRECTION  10.0f
+#define ENC_HEADING_DEADZONE_DEG_S  3.0f    /* 高速段死区 */
+#define ENC_HEADING_DEADZONE_LOW    8.0f    /* 低速段死区 (低速编码器噪声大) */
+#define ENC_HEADING_MAX_CORRECTION  8.0f    /* 最大纠正量 cm/s (降低, 防低速振荡) */
 
-/* ---- 左右轮动力平衡: 正值=左轮偏强→减左轮PWM, 负值=右轮偏强 ---- */
-#define PWM_BALANCE_L_MINUS_R       0     /* 左轮减30, 补偿硬件动力差 */
+/* ---- 左右轮动力平衡 ---- */
+#define PWM_BALANCE_L_MINUS_R       -15     /* 负值=减右轮PWM, 补偿右偏 (JGB37-520右轮偏强) */
+#define PWM_RIGHT_FACTOR            0.93f   /* 右轮PWM系数: <1.0=减弱右轮 */
 
 /* ---- 终点减速: d_brake = v²/(2a), 剩余<刹车距→线性降速 ---- */
 #define DECEL_CM_S2                 25.0f
-#define MIN_SPEED_END_CM_S          12.0f   /* 太低会低速跑偏 */
+#define MIN_SPEED_END_CM_S          18.0f   /* 最低末速度 (提高, 避免低速编码器噪声) */
+#define HARD_BRAKE_DIST_MM          30.0f   /* 到达此距离直接刹停, 不做爬行 */
 
 static DualSpeedController g_speed_ctrl;
 static float    g_elapsed_s;
@@ -105,17 +109,23 @@ static void update(float dt)
 
     /* ---- 2. 编码器航向纠正 ----
      * 原理: ω = (vR - vL) / 轮距
-     *   vR > vL → 车左转 → ω > 0
-     *   P 纠正: 左轮加速, 右轮减速 → 抵消转动 */
+     *   vR > vL → 车右偏(逆时针) → ω > 0
+     *   P 纠正: 右轮减速, 左轮加速 → 抵消转动
+     *
+     * 低速时编码器脉冲稀疏 (~2个/周期), 测速噪声大,
+     * 死区从 3→8 deg/s 防止噪声引起的错误纠正 */
     float base_speed = STRAIGHT_TARGET_SPEED_CM_S;
     float vL = (float)Speed_GetLeftSpeed_x10(&g_speed_ctrl) / 10.0f;
     float vR = (float)Speed_GetRightSpeed_x10(&g_speed_ctrl) / 10.0f;
     float v_diff_mm_s = (vR - vL) * 10.0f;
     float ang_vel_deg_s = v_diff_mm_s / TRACK_WIDTH_MM * 57.29578f;
 
-    /* P纠正 + 死区: |角速率|<阈值 → 不纠正, 消除低速抖动 */
+    /* 动态死区: 低速段放宽, 避免噪声触发错误纠正 */
+    float deadzone = (base_speed < 25.0f)
+        ? ENC_HEADING_DEADZONE_LOW : ENC_HEADING_DEADZONE_DEG_S;
+
     float correction;
-    if (fabsf(ang_vel_deg_s) < ENC_HEADING_DEADZONE_DEG_S) {
+    if (fabsf(ang_vel_deg_s) < deadzone) {
         correction = 0.0f;
     } else {
         correction = ENC_HEADING_KP * ang_vel_deg_s;
@@ -125,14 +135,21 @@ static void update(float dt)
 
     g_enc_ang_vel = ang_vel_deg_s;
 
-    /* ---- 终点减速: 接近目标时线性降速, 减少惯性滑行 ----
-     * 刹车距 d = v²/(2a). 剩余 < d 时速度 = 目标 × (剩余/d)
-     * 终点速度 ≈ MIN_SPEED_END (6cm/s), 几乎没有滑行 */
+    /* ---- 终点减速: 接近目标时线性降速 ----
+     * 刹车距 d = v²/(2a). 剩余 < d 时速度 = 目标 × (剩余/d) */
     int32_t dist_mm = Speed_GetAverageDistance(&g_speed_ctrl);
     int32_t remaining_mm = g_target_distance_mm - dist_mm;
     float braking_dist_cm = (base_speed * base_speed)
                           / (2.0f * DECEL_CM_S2);
     float braking_dist_mm = braking_dist_cm * 10.0f;
+
+    /* 硬刹车: 剩余不足 3cm → 直接刹停, 避免低速爬行跑偏 */
+    if (remaining_mm > 0 && remaining_mm < HARD_BRAKE_DIST_MM) {
+        Motor_Stop();
+        g_done_flag = 1;
+        g_stop_reason = 0;
+        return;
+    }
 
     if (remaining_mm > 0 && (float)remaining_mm < braking_dist_mm) {
         float ratio = (float)remaining_mm / braking_dist_mm;
@@ -141,12 +158,12 @@ static void update(float dt)
             base_speed = MIN_SPEED_END_CM_S;
     }
 
-    /* BASE_PWM 跟随当前目标速度实时变化:
-     * 减速段 base_speed 从 70→8, BASE_PWM 也从 ~750→~190,
-     * PID 只需做小修正, 速度自然降下来 */
+    /* BASE_PWM: 左轮用平衡偏移, 右轮用系数补偿
+     * PWM_BALANCE_L_MINUS_R<0 → 减右轮, 补偿JGB37-520右轮偏强
+     * PWM_RIGHT_FACTOR=0.93 → 右轮BASE_PWM打93折 */
     int16_t cur_pwm = (int16_t)(PWM_OFFSET + PWM_SLOPE * base_speed);
     g_speed_ctrl.left.base_pwm  = cur_pwm - PWM_BALANCE_L_MINUS_R;
-    g_speed_ctrl.right.base_pwm = cur_pwm;
+    g_speed_ctrl.right.base_pwm = (int16_t)(cur_pwm * PWM_RIGHT_FACTOR);
 
     float left_target  = base_speed + correction;
     float right_target = base_speed - correction;

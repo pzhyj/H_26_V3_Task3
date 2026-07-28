@@ -42,12 +42,19 @@ extern "C" {
 /** 默认减速度 (cm/s²) */
 #define MOTION_DECEL_CM_S2          25.0f
 
-/** 最小末速度 (cm/s), 太低会低速跑偏 */
-#define MOTION_MIN_END_SPEED_CM_S   8.0f
+/** 最小末速度 (cm/s), 太低会低速跑偏 (JGB37-520: 提高) */
+#define MOTION_MIN_END_SPEED_CM_S   18.0f
+
+/** 硬刹车距离 (mm): 剩余不足此值直接刹停 */
+#define MOTION_HARD_BRAKE_DIST_MM   30.0f
 
 /** PWM 线性模型: BASE_PWM = OFFSET + SLOPE × speed(cm/s) */
+/* ⚠️ JGB37-520 待标定 */
 #define MOTION_PWM_OFFSET           120
 #define MOTION_PWM_SLOPE            9.1f
+
+/** 右轮PWM系数: <1.0=减弱右轮 (补偿JGB37-520右轮偏强) */
+#define MOTION_PWM_RIGHT_FACTOR     0.93f
 
 /** 默认转弯速度 (cm/s) */
 #define MOTION_DEFAULT_TURN_SPEED   10.0f

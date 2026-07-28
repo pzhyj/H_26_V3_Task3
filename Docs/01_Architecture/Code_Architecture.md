@@ -36,17 +36,17 @@
 
 ### 1.2 硬件清单
 
-| 模块 | 型号 | 接口 |
-|------|------|------|
-| 主控 | MSPM0G3507 (天猛星) | -- |
-| 左电机 | MG310 编码电机 | TB6612FNG 驱动, TIMA0 PWM (PA8) |
-| 右电机 | MG310 编码电机 | TB6612FNG 驱动, TIMA0 PWM (PA9) |
-| 左编码器 | MG310 霍尔编码器 | A相=PA25 (双边沿中断), B相=PA31 |
-| 右编码器 | MG310 霍尔编码器 | A相=PA26 (双边沿中断), B相=PA28 |
-| 陀螺仪 | MPU6050 | I2C0 (PA10/PA11), INT=PA27 |
-| 灰度传感器 | 八路灰度 | 3-bit MUX (PA14-16) + OUT (PA17) |
-| LCD | ST7735S 1.8" TFT | SPI1 (PB8/PB9), 128x160 |
-| 按键 | 轻触开关 | PB21 (内部上拉) |
+| 模块       | 型号                | 接口                             |
+| ---------- | ------------------- | -------------------------------- |
+| 主控       | MSPM0G3507 (天猛星) | --                               |
+| 左电机     | JGB37-520 编码电机   | TB6612FNG 驱动, TIMA0 PWM (PA8)  |
+| 右电机     | JGB37-520 编码电机   | TB6612FNG 驱动, TIMA0 PWM (PA9)  |
+| 左编码器   | JGB37-520 霍尔编码器 | A相=PA25 (双边沿中断), B相=PA31  |
+| 右编码器   | JGB37-520 霍尔编码器 | A相=PA26 (双边沿中断), B相=PA28  |
+| 陀螺仪     | MPU6050             | I2C0 (PA10/PA11), INT=PA27       |
+| 灰度传感器 | 八路灰度            | 3-bit MUX (PA14-16) + OUT (PA17) |
+| LCD        | ST7735S 1.8" TFT    | SPI1 (PB8/PB9), 128x160          |
+| 按键       | 轻触开关            | PB21 (内部上拉)                  |
 
 ### 1.3 整体架构分层图
 
@@ -82,7 +82,7 @@
 +=======================================================================+
 |                        板级驱动 (BSP)                                  |
 |  motor.c/h       — TB6612FNG H 桥 PWM 调速 + 方向控制                 |
-|  encoder.c/h     — MG310 霍尔编码器脉冲计数 + 速度/距离转换            |
+|  encoder.c/h     — JGB37-520 霍尔编码器脉冲计数 + 速度/距离转换          |
 |  grayscale.c/h   — 八路灰度传感器 3-bit MUX 通道选择 + 位置加权       |
 |  mpu6050.c/h     — I2C 通信 + DMP 姿态解算 (200Hz)                    |
 |  key.c/h         — 按键消抖 + 短按/长按/双击/超长按检测               |
@@ -150,7 +150,7 @@
      v
 +--------------------------------------------------+
 |  Motor_Set_Speed(pwm_a, pwm_b, FWD, FWD)          |
-|  TIMA0 CCP → PA8/PA9 → TB6612FNG → MG310 电机     |
+|  TIMA0 CCP → PA8/PA9 → TB6612FNG → JGB37-520 电机  |
 +--------------------------------------------------+
 ```
 
@@ -239,27 +239,28 @@ ModuleTest/                            [项目根目录]
 
 **全局变量**:
 
-| 变量名 | 类型 | 说明 | 读写者 |
-|--------|------|------|--------|
-| `g_sys_time_ms` | `volatile uint32_t` | 系统运行毫秒计数 | SysTick ISR 写入, 全部读取 |
-| `g_enc_left_pulses` | `volatile int32_t` | 左轮编码器累计脉冲 | GROUP1 ISR 写入, main 循环原子快照后清零 |
-| `g_enc_right_pulses` | `volatile int32_t` | 右轮编码器累计脉冲 | GROUP1 ISR 写入, main 循环原子快照后清零 |
-| `g_enc_left_delta` | `volatile int32_t` | 左轮增量脉冲 (10ms窗口) | main 循环写入, 模式层读取 |
-| `g_enc_right_delta` | `volatile int32_t` | 右轮增量脉冲 (10ms窗口) | main 循环写入, 模式层读取 |
-| `g_gs_values[8]` | `uint16_t` | 灰度8通道原始值 | `Sensor_Update()` 写入 |
-| `g_gs_position` | `int16_t` | 灰度线位置 (-100~+100) | `Sensor_Update()` 写入 |
-| `g_gs_line_detected` | `uint8_t` | 是否检测到线 (1=有/0=无) | `Sensor_Update()` 写入 |
-| `g_yaw` | `float` | 偏航角 (度) | GROUP1 ISR (Read_DMP) 写入 |
-| `g_pitch` | `float` | 俯仰角 (度) | GROUP1 ISR (Read_DMP) 写入 |
-| `g_roll` | `float` | 横滚角 (度) | GROUP1 ISR (Read_DMP) 写入 |
-| `g_pwm_left` | `int16_t` | 左轮当前 PWM (调试显示用) | 模式 update 写入 |
-| `g_pwm_right` | `int16_t` | 右轮当前 PWM (调试显示用) | 模式 update 写入 |
+| 变量名                 | 类型                  | 说明                      | 读写者                                   |
+| ---------------------- | --------------------- | ------------------------- | ---------------------------------------- |
+| `g_sys_time_ms`      | `volatile uint32_t` | 系统运行毫秒计数          | SysTick ISR 写入, 全部读取               |
+| `g_enc_left_pulses`  | `volatile int32_t`  | 左轮编码器累计脉冲        | GROUP1 ISR 写入, main 循环原子快照后清零 |
+| `g_enc_right_pulses` | `volatile int32_t`  | 右轮编码器累计脉冲        | GROUP1 ISR 写入, main 循环原子快照后清零 |
+| `g_enc_left_delta`   | `volatile int32_t`  | 左轮增量脉冲 (10ms窗口)   | main 循环写入, 模式层读取                |
+| `g_enc_right_delta`  | `volatile int32_t`  | 右轮增量脉冲 (10ms窗口)   | main 循环写入, 模式层读取                |
+| `g_gs_values[8]`     | `uint16_t`          | 灰度8通道原始值           | `Sensor_Update()` 写入                 |
+| `g_gs_position`      | `int16_t`           | 灰度线位置 (-100~+100)    | `Sensor_Update()` 写入                 |
+| `g_gs_line_detected` | `uint8_t`           | 是否检测到线 (1=有/0=无)  | `Sensor_Update()` 写入                 |
+| `g_yaw`              | `float`             | 偏航角 (度)               | GROUP1 ISR (Read_DMP) 写入               |
+| `g_pitch`            | `float`             | 俯仰角 (度)               | GROUP1 ISR (Read_DMP) 写入               |
+| `g_roll`             | `float`             | 横滚角 (度)               | GROUP1 ISR (Read_DMP) 写入               |
+| `g_pwm_left`         | `int16_t`           | 左轮当前 PWM (调试显示用) | 模式 update 写入                         |
+| `g_pwm_right`        | `int16_t`           | 右轮当前 PWM (调试显示用) | 模式 update 写入                         |
 
 **函数详解**:
 
 **`main()`** -- 主函数, 无参数, 无返回值 (死循环)
 
 调用顺序:
+
 1. `System_Init()` -- 硬件初始化 + 模式管理器初始化
 2. 主循环 (while(1)): 等待 SysTick 驱动 10ms 节拍
    - `Sensor_Update()` -- 灰度传感器采集
@@ -273,6 +274,7 @@ ModuleTest/                            [项目根目录]
 **`System_Init()`** -- 初始化, 无参数, 无返回值
 
 初始化顺序:
+
 1. `SYSCFG_DL_init()` -- SysConfig 生成的硬件初始化 (GPIO/时钟/I2C/UART/SysTick/PWM)
 2. `LCD_Init()` -- ST7735S TFT 初始化
 3. `Motor_Init()` -- 电机驱动引脚初始化
@@ -297,6 +299,7 @@ ModuleTest/                            [项目根目录]
 触发源: PA25 (左编码器 A相, 双边沿), PA26 (右编码器 A相, 双边沿), PA27 (MPU6050 INT, 下降沿)
 
 处理流程:
+
 1. 读 `DL_GPIO_getEnabledInterruptStatus()` 获取所有待处理中断标志
 2. **编码器优先路径**: 先处理 PA25/PA26 的脉冲计数 (`g_enc_left/right_pulses++` + 清标志), 放 MPU6050 的 `Read_DMP()` 前面, 缩短中断处理窗口, 减少丢脉冲
 3. **MPU6050 慢速路径**: 处理 PA27 DMP 数据就绪, 调用 `Read_DMP()` 更新 `g_yaw/g_pitch/g_roll`
@@ -310,30 +313,30 @@ ModuleTest/                            [项目根目录]
 
 **`ModeID` 枚举**:
 
-| 枚举值 | 数值 | 含义 |
-|--------|------|------|
-| `MODE_IDLE` | 0 | 待机调试 |
-| `MODE_STRAIGHT` | 1 | 直线行驶 |
-| `MODE_TRACE` | 2 | 灰度巡线 |
-| `MODE_COUNT` | 3 | 模式总数 |
+| 枚举值            | 数值 | 含义     |
+| ----------------- | ---- | -------- |
+| `MODE_IDLE`     | 0    | 待机调试 |
+| `MODE_STRAIGHT` | 1    | 直线行驶 |
+| `MODE_TRACE`    | 2    | 灰度巡线 |
+| `MODE_COUNT`    | 3    | 模式总数 |
 
 **`ModeInterface` 结构体** -- 定义每种驾驶模式必须实现的四个虚函数 + 一个名称字段:
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `init` | `void (*)(void)` | 模式初始化, 进入模式时调用一次 |
-| `update` | `void (*)(float dt)` | 模式更新, 每 10ms 调用一次, `dt`=0.01 |
-| `is_done` | `uint8_t (*)(void)` | 判断模式是否完成, 返回 1=完成/0=运行中 |
-| `stop` | `void (*)(void)` | 模式停止, 退出或急停时调用 |
-| `name` | `const char *` | 模式显示名称 |
+| 字段        | 类型                   | 说明                                   |
+| ----------- | ---------------------- | -------------------------------------- |
+| `init`    | `void (*)(void)`     | 模式初始化, 进入模式时调用一次         |
+| `update`  | `void (*)(float dt)` | 模式更新, 每 10ms 调用一次,`dt`=0.01 |
+| `is_done` | `uint8_t (*)(void)`  | 判断模式是否完成, 返回 1=完成/0=运行中 |
+| `stop`    | `void (*)(void)`     | 模式停止, 退出或急停时调用             |
+| `name`    | `const char *`       | 模式显示名称                           |
 
 **全局状态变量** (在 `mode_common.c` 中定义):
 
-| 变量 | 类型 | 说明 |
-|------|------|------|
-| `g_current_mode` | `ModeID` | 当前活动模式ID, 初始值 MODE_IDLE |
-| `g_emergency_stop` | `volatile uint8_t` | 急停标志, 1=急停状态 |
-| `g_led_counter` | `uint8_t` | LED 闪烁计数器 |
+| 变量                 | 类型                 | 说明                             |
+| -------------------- | -------------------- | -------------------------------- |
+| `g_current_mode`   | `ModeID`           | 当前活动模式ID, 初始值 MODE_IDLE |
+| `g_emergency_stop` | `volatile uint8_t` | 急停标志, 1=急停状态             |
+| `g_led_counter`    | `uint8_t`          | LED 闪烁计数器                   |
 
 `Mode_GetInterface(ModeID mode)` -- 根据模式 ID 返回对应的 `ModeInterface` 指针, 入参为模式 ID, 返回常量结构体指针。
 
@@ -352,12 +355,12 @@ ModuleTest/                            [项目根目录]
 
 按键事件映射表:
 
-| 按键事件 | 操作 | 说明 |
-|----------|------|------|
-| `KEY_EVENT_SHORT` | 启动/停止 | 运行中→停止并重新初始化; 停止中→启动当前模式 |
-| `KEY_EVENT_LONG` | 切换模式 | 停止当前模式 → 循环切换到下一个模式 (M0→M1→M2→M0) |
-| `KEY_EVENT_DOUBLE` | 紧急停车 | 停止当前模式 → 急停标志置1 → 切回 M0 |
-| `KEY_EVENT_VERYLONG` | 强制回 M0 | 停止当前模式 → 清除急停 → 切回 M0 待机 |
+| 按键事件               | 操作      | 说明                                                  |
+| ---------------------- | --------- | ----------------------------------------------------- |
+| `KEY_EVENT_SHORT`    | 启动/停止 | 运行中→停止并重新初始化; 停止中→启动当前模式        |
+| `KEY_EVENT_LONG`     | 切换模式  | 停止当前模式 → 循环切换到下一个模式 (M0→M1→M2→M0) |
+| `KEY_EVENT_DOUBLE`   | 紧急停车  | 停止当前模式 → 急停标志置1 → 切回 M0                |
+| `KEY_EVENT_VERYLONG` | 强制回 M0 | 停止当前模式 → 清除急停 → 切回 M0 待机              |
 
 **`ModeMgr_GetName()`** -- 获取当前模式显示名称, 无入参, 返回 `const char *`
 
@@ -369,18 +372,18 @@ ModuleTest/                            [项目根目录]
 
 **LCD 布局** (128x160, 8x16字体):
 
-| 行号 | Y坐标 | 内容 | 颜色 |
-|------|-------|------|------|
-| 0 | 0 | 标题栏 "SMART CAR" | 蓝底白字 |
-| 1 | 16 | 系统状态 (STOP/RUN/E-STOP!) | 绿/黑/红 |
-| 2 | 32 | 左编码器累计脉冲 | 黑字白底 |
-| 3 | 48 | 右编码器累计脉冲 | 黑字白底 |
-| 4 | 64 | 累计行驶距离 (米) | 黑字白底 |
-| 5 | 80 | 偏航角+俯仰角 (度) | 黑/灰字白底 |
-| 6 | 96 | MPU6050 状态 (OK/OFF) | 绿/红字白底 |
-| 7 | 112 | 双电机 PWM 值 | 黑/灰字白底 |
-| 8 | 128 | 陀螺仪 Z 轴角速率 (dps) | 黑/灰字白底 |
-| 9 | 144 | 按键实时状态+模式+运行位 | 绿/灰字白底 |
+| 行号 | Y坐标 | 内容                        | 颜色        |
+| ---- | ----- | --------------------------- | ----------- |
+| 0    | 0     | 标题栏 "SMART CAR"          | 蓝底白字    |
+| 1    | 16    | 系统状态 (STOP/RUN/E-STOP!) | 绿/黑/红    |
+| 2    | 32    | 左编码器累计脉冲            | 黑字白底    |
+| 3    | 48    | 右编码器累计脉冲            | 黑字白底    |
+| 4    | 64    | 累计行驶距离 (米)           | 黑字白底    |
+| 5    | 80    | 偏航角+俯仰角 (度)          | 黑/灰字白底 |
+| 6    | 96    | MPU6050 状态 (OK/OFF)       | 绿/红字白底 |
+| 7    | 112   | 双电机 PWM 值               | 黑/灰字白底 |
+| 8    | 128   | 陀螺仪 Z 轴角速率 (dps)     | 黑/灰字白底 |
+| 9    | 144   | 按键实时状态+模式+运行位    | 绿/灰字白底 |
 
 **函数详解**:
 
@@ -414,29 +417,29 @@ M0 是所有子绘制函数 (`_DrawTitle/_DrawStatus/_DrawEncL/_DrawEncR/_DrawDi
 
 **可调参数**:
 
-| 参数宏 | 默认值 | 可调范围 | 调大影响 | 调小影响 |
-|--------|--------|----------|----------|----------|
-| `STRAIGHT_TARGET_DIST_CM` | 200 | 10~500 | 行驶更远 | 行驶更近 |
-| `STRAIGHT_TARGET_SPEED_CM_S` | 60 | 10~100 | 速度更快 (可能打滑) | 速度更慢 (更稳) |
-| `STRAIGHT_TIMEOUT_S` | 15 | 5~60 | 允许更长时间完成 | 更早触发超时停止 |
-| `STRAIGHT_STALL_MS` | 500 | 200~2000 | 堵转检测更宽松 | 堵转检测更灵敏 |
-| `PWM_OFFSET` | 120 | 50~200 | 所有速度段 PWM 基准增大 | 基准减小 (低速可能无力) |
-| `PWM_SLOPE` | 9.1 | 5~15 | 每 cm/s 需要的 PWM 更多 | 需要的 PWM 更少 |
-| `TRACK_WIDTH_MM` | 208 | 190~220 | 角速率计算值更小 (纠正更弱) | 角速率计算值更大 (纠正更强) |
-| `ENC_HEADING_KP` | 0.2 | 0.05~0.5 | 纠正更强 (可能震荡) | 纠正更弱 (可能跑偏) |
-| `ENC_HEADING_DEADZONE_DEG_S` | 3.0 | 1~10 | 死区更大 (小偏差不纠正) | 死区更小 (敏感) |
-| `ENC_HEADING_MAX_CORRECTION` | 10.0 | 5~30 | 单轮最大速度差更大 | 最大速度差更小 |
-| `PWM_BALANCE_L_MINUS_R` | 0 | -50~+50 | 左轮 PWM 减少 (补偿左轮偏强) | 左轮 PWM 增加 |
-| `DECEL_CM_S2` | 25 | 10~50 | 减速更平缓 (滑行更远) | 减速更急 (可能点头) |
-| `MIN_SPEED_END_CM_S` | 12 | 5~20 | 终点速度更高 (滑行更多) | 终点速度更低 (可能低速跑偏) |
+| 参数宏                         | 默认值 | 可调范围 | 调大影响                     | 调小影响                    |
+| ------------------------------ | ------ | -------- | ---------------------------- | --------------------------- |
+| `STRAIGHT_TARGET_DIST_CM`    | 200    | 10~500   | 行驶更远                     | 行驶更近                    |
+| `STRAIGHT_TARGET_SPEED_CM_S` | 60     | 10~100   | 速度更快 (可能打滑)          | 速度更慢 (更稳)             |
+| `STRAIGHT_TIMEOUT_S`         | 15     | 5~60     | 允许更长时间完成             | 更早触发超时停止            |
+| `STRAIGHT_STALL_MS`          | 500    | 200~2000 | 堵转检测更宽松               | 堵转检测更灵敏              |
+| `PWM_OFFSET`                 | 120    | 50~200   | 所有速度段 PWM 基准增大      | 基准减小 (低速可能无力)     |
+| `PWM_SLOPE`                  | 9.1    | 5~15     | 每 cm/s 需要的 PWM 更多      | 需要的 PWM 更少             |
+| `TRACK_WIDTH_MM`             | 220    | 200~240  | 角速率计算值更小 (纠正更弱)  | 角速率计算值更大 (纠正更强) |
+| `ENC_HEADING_KP`             | 0.2    | 0.05~0.5 | 纠正更强 (可能震荡)          | 纠正更弱 (可能跑偏)         |
+| `ENC_HEADING_DEADZONE_DEG_S` | 3.0    | 1~10     | 死区更大 (小偏差不纠正)      | 死区更小 (敏感)             |
+| `ENC_HEADING_MAX_CORRECTION` | 10.0   | 5~30     | 单轮最大速度差更大           | 最大速度差更小              |
+| `PWM_BALANCE_L_MINUS_R`      | 0      | -50~+50  | 左轮 PWM 减少 (补偿左轮偏强) | 左轮 PWM 增加               |
+| `DECEL_CM_S2`                | 25     | 10~50    | 减速更平缓 (滑行更远)        | 减速更急 (可能点头)         |
+| `MIN_SPEED_END_CM_S`         | 12     | 5~20     | 终点速度更高 (滑行更多)      | 终点速度更低 (可能低速跑偏) |
 
 **停止原因枚举**:
 
-| g_stop_reason | 含义 |
-|---------------|------|
-| 0 | 距离到达 (正常停止) |
-| 1 | 超时 (TIMEOUT) |
-| 2 | 堵转 (STALL, 500ms 无编码器脉冲) |
+| g_stop_reason | 含义                             |
+| ------------- | -------------------------------- |
+| 0             | 距离到达 (正常停止)              |
+| 1             | 超时 (TIMEOUT)                   |
+| 2             | 堵转 (STALL, 500ms 无编码器脉冲) |
 
 **函数详解**:
 
@@ -462,33 +465,34 @@ M0 是所有子绘制函数 (`_DrawTitle/_DrawStatus/_DrawEncL/_DrawEncR/_DrawDi
 
 **状态转换逻辑**:
 
-1. **FOLLOW (正常巡线)**: 
+1. **FOLLOW (正常巡线)**:
+
    - 灰度位置偏差 → 转向 PID → 差速修正
    - 位置偏差大于 30 → 自动降速 (从 30cm/s 降为 18cm/s)
    - 丢线时开始计时, 超过 120ms → 判定为直角弯 → 进入 FWD
-
 2. **FWD (直行过弯心)**:
+
    - 以慢速 (18cm/s) 直行 80ms, 让车身越过弯心, 给旋转留空间
    - 80ms 后 → 进入 TURN
-
 3. **TURN (原地旋转)**:
+
    - 左右轮反向驱动: 右转时左轮正转+右轮反转, 左转时反之
    - 通过编码器角速率累积旋转角度
    - 旋转达到 82 度 OR 线已回来 → 回到 FOLLOW
 
 **可调参数**:
 
-| 参数宏 | 默认值 | 可调范围 | 调大影响 | 调小影响 |
-|--------|--------|----------|----------|----------|
-| `TRACE_FAST_SPEED_CM_S` | 30 | 15~50 | 直道更快 | 直道更慢 (更稳) |
-| `TRACE_SLOW_SPEED_CM_S` | 18 | 10~25 | 弯道更快 (可能冲出) | 弯道更慢 (更稳) |
-| `TRACE_TURN_SPEED_CM_S` | 20 | 10~30 | 旋转更快 | 旋转更慢 (更精确) |
-| `CORNER_LOST_MS` | 120 | 80~200 | 更难判定为直角弯 (需要更久丢线) | 更容易误判为直角弯 |
-| `CORNER_TARGET_DEG` | 82 | 75~90 | 旋转更多 (接近90度) | 旋转更少 (留更多余量) |
-| `CORNER_FWD_MS` | 80 | 40~150 | 直行更多 (过弯心更多) | 直行更少 (可能撞线) |
-| `TRACE_TIMEOUT_S` | 60 | 10~120 | 允许更长时间跑完 | 更早超时 |
-| `PWM_OFFSET` | 120 | 同 M1 | 同 M1 | 同 M1 |
-| `PWM_SLOPE` | 9.1 | 同 M1 | 同 M1 | 同 M1 |
+| 参数宏                    | 默认值 | 可调范围 | 调大影响                        | 调小影响              |
+| ------------------------- | ------ | -------- | ------------------------------- | --------------------- |
+| `TRACE_FAST_SPEED_CM_S` | 30     | 15~50    | 直道更快                        | 直道更慢 (更稳)       |
+| `TRACE_SLOW_SPEED_CM_S` | 18     | 10~25    | 弯道更快 (可能冲出)             | 弯道更慢 (更稳)       |
+| `TRACE_TURN_SPEED_CM_S` | 20     | 10~30    | 旋转更快                        | 旋转更慢 (更精确)     |
+| `CORNER_LOST_MS`        | 120    | 80~200   | 更难判定为直角弯 (需要更久丢线) | 更容易误判为直角弯    |
+| `CORNER_TARGET_DEG`     | 82     | 75~90    | 旋转更多 (接近90度)             | 旋转更少 (留更多余量) |
+| `CORNER_FWD_MS`         | 80     | 40~150   | 直行更多 (过弯心更多)           | 直行更少 (可能撞线)   |
+| `TRACE_TIMEOUT_S`       | 60     | 10~120   | 允许更长时间跑完                | 更早超时              |
+| `PWM_OFFSET`            | 120    | 同 M1    | 同 M1                           | 同 M1                 |
+| `PWM_SLOPE`             | 9.1    | 同 M1    | 同 M1                           | 同 M1                 |
 
 **函数详解**:
 
@@ -504,76 +508,79 @@ M0 是所有子绘制函数 (`_DrawTitle/_DrawStatus/_DrawEncL/_DrawEncR/_DrawDi
 **功能**: 左右轮独立速度 PID 控制, 带 EMA 滤波和 PWM 斜率限制。
 
 **物理参数** (统一定义在 `encoder.h`):
-- `WHEEL_DIAMETER_MM = 48` (轮胎直径)
-- `ENCODER_PPR = 520` (双边沿每转脉冲)
-- `ENCODER_MM_PER_PULSE = 0.299` (每脉冲毫米数)
+
+- `WHEEL_DIAMETER_MM = 68` (轮胎直径)
+- `ENCODER_PPR = 414` (双边沿每转脉冲)
+- `ENCODER_MM_PER_PULSE = 0.517` (每脉冲毫米数, 标定值)
 
 **速度 PID 参数**:
 
-| 参数 | 默认值 | 说明 |
-|------|--------|------|
-| `SPEED_KP` | 16.0 | 比例增益: 增大以快速匹配目标速度 |
-| `SPEED_KI` | 2.0 | 积分增益: 消除稳态误差 |
-| `SPEED_KD` | 0.0 | 微分增益 (当前未使用) |
-| `SPEED_DEADBAND` | 0.5 cm/s | 死区: 小偏差不调节 |
-| `SPEED_OUTPUT_MAX` | 550 | PWM 最大增量 |
-| `SPEED_OUTPUT_MIN` | -300 | PWM 最大减量 |
-| `SPEED_INTEGRAL_MAX` | 400 | 积分上限 (Anti-Windup) |
-| `SPEED_INTEGRAL_MIN` | -250 | 积分下限 |
-| `SPEED_SEP_THRESHOLD` | 20 cm/s | 偏差超过此值禁用积分 (积分分离) |
-| `SPEED_EMA_ALPHA` | 0.4 | EMA 滤波系数 (0~1, 越小越平滑) |
-| `SPEED_PWM_SLEW_LIMIT` | 200 | PWM 斜率限制 (每周期最大变化量) |
+| 参数                     | 默认值   | 说明                             |
+| ------------------------ | -------- | -------------------------------- |
+| `SPEED_KP`             | 16.0     | 比例增益: 增大以快速匹配目标速度 |
+| `SPEED_KI`             | 2.0      | 积分增益: 消除稳态误差           |
+| `SPEED_KD`             | 0.0      | 微分增益 (当前未使用)            |
+| `SPEED_DEADBAND`       | 0.5 cm/s | 死区: 小偏差不调节               |
+| `SPEED_OUTPUT_MAX`     | 550      | PWM 最大增量                     |
+| `SPEED_OUTPUT_MIN`     | -300     | PWM 最大减量                     |
+| `SPEED_INTEGRAL_MAX`   | 400      | 积分上限 (Anti-Windup)           |
+| `SPEED_INTEGRAL_MIN`   | -250     | 积分下限                         |
+| `SPEED_SEP_THRESHOLD`  | 20 cm/s  | 偏差超过此值禁用积分 (积分分离)  |
+| `SPEED_EMA_ALPHA`      | 0.4      | EMA 滤波系数 (0~1, 越小越平滑)   |
+| `SPEED_PWM_SLEW_LIMIT` | 200      | PWM 斜率限制 (每周期最大变化量)  |
 
 **`SpeedController` 结构体** (单轮):
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `pid` | `PID_Controller` | PID 控制器实例 |
-| `pulse_count` | `int32_t` | 脉冲累计值 |
-| `last_pulse_count` | `int32_t` | 上次快照 |
-| `direction` | `int16_t` | 当前方向 (1=正转/-1=反转) |
-| `raw_speed_cm_s` | `float` | 原始速度 (cm/s) |
-| `filtered_speed` | `float` | EMA 滤波后速度 |
-| `total_distance_mm` | `float` | 累计行驶距离 (mm, 浮点避免截断) |
-| `base_pwm` | `int16_t` | 开环基准 PWM |
-| `pid_correction` | `int16_t` | PID 修正量 |
-| `current_pwm` | `int16_t` | 当前 PWM 输出 (0~999) |
-| `enabled` | `uint8_t` | 是否使能 PID |
+| 字段                  | 类型               | 说明                            |
+| --------------------- | ------------------ | ------------------------------- |
+| `pid`               | `PID_Controller` | PID 控制器实例                  |
+| `pulse_count`       | `int32_t`        | 脉冲累计值                      |
+| `last_pulse_count`  | `int32_t`        | 上次快照                        |
+| `direction`         | `int16_t`        | 当前方向 (1=正转/-1=反转)       |
+| `raw_speed_cm_s`    | `float`          | 原始速度 (cm/s)                 |
+| `filtered_speed`    | `float`          | EMA 滤波后速度                  |
+| `total_distance_mm` | `float`          | 累计行驶距离 (mm, 浮点避免截断) |
+| `base_pwm`          | `int16_t`        | 开环基准 PWM                    |
+| `pid_correction`    | `int16_t`        | PID 修正量                      |
+| `current_pwm`       | `int16_t`        | 当前 PWM 输出 (0~999)           |
+| `enabled`           | `uint8_t`        | 是否使能 PID                    |
 
 **`DualSpeedController` 结构体**:
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `left` / `right` | `SpeedController` | 左右轮独立控制器 |
-| `target_speed_cm_s` | `float` | 统一目标速度 (直行模式) |
-| `left_target` / `right_target` | `float` | 左右轮各自目标速度 (差速模式) |
-| `mode` | `uint8_t` | 0=直行模式, 1=差速模式 |
+| 字段                               | 类型                | 说明                          |
+| ---------------------------------- | ------------------- | ----------------------------- |
+| `left` / `right`               | `SpeedController` | 左右轮独立控制器              |
+| `target_speed_cm_s`              | `float`           | 统一目标速度 (直行模式)       |
+| `left_target` / `right_target` | `float`           | 左右轮各自目标速度 (差速模式) |
+| `mode`                           | `uint8_t`         | 0=直行模式, 1=差速模式        |
 
 **IMA 滤波** (Exponential Moving Average):
+
 ```
 filtered_speed = EMA_ALPHA * raw_speed_cm_s + (1 - EMA_ALPHA) * filtered_speed
 ```
+
 EMA_ALPHA = 0.4, 即新速度占 40% 权重, 旧滤波值占 60% 权重, 有效抑制编码器噪声。
 
 **PWM 斜率限制**: 每次 PID 周期 (10ms) PWM 变化量最多为 ±200, 防止电机突然加速或减速造成机械冲击。
 
 **API 函数**:
 
-| 函数 | 入参 | 返回值 | 说明 |
-|------|------|--------|------|
-| `Speed_Init(sc, base_pwm)` | 控制器指针 + 基准 PWM | void | 初始化双轮控制器 |
-| `Speed_SetTarget(sc, speed_cm_s)` | 控制器指针 + 目标速度 | void | 设置直行目标速度 |
-| `Speed_SetDifferential(sc, left, right)` | 控制器指针 + 左右目标速度 | void | 设置差速目标 |
-| `Speed_UpdateEncoders(sc, ...)` | 控制器指针 + 脉冲数 + 方向 | void | 更新编码器数据 |
-| `Speed_ControlUpdate(sc, dt, pwm_a, pwm_b)` | 控制器指针 + dt + 输出指针 | void | 执行一次 PID 控制 |
-| `Speed_Stop(sc)` | 控制器指针 | void | 停止控制 (清零 + 重置 PID) |
-| `Speed_SetEnabled(sc, enabled)` | 控制器指针 + 使能标志 | void | 使能/禁用 PID |
-| `Speed_ResetDistance(sc)` | 控制器指针 | void | 重置累计距离 |
-| `Speed_GetLeftDistance(sc)` | 控制器指针 | int32_t | 左轮行驶距离 (mm) |
-| `Speed_GetRightDistance(sc)` | 控制器指针 | int32_t | 右轮行驶距离 (mm) |
-| `Speed_GetAverageDistance(sc)` | 控制器指针 | int32_t | 平均行驶距离 (mm) |
-| `Speed_GetLeftSpeed_x10(sc)` | 控制器指针 | int16_t | 左轮滤波速度 (cm/s x10) |
-| `Speed_GetRightSpeed_x10(sc)` | 控制器指针 | int16_t | 右轮滤波速度 (cm/s x10) |
+| 函数                                          | 入参                       | 返回值  | 说明                       |
+| --------------------------------------------- | -------------------------- | ------- | -------------------------- |
+| `Speed_Init(sc, base_pwm)`                  | 控制器指针 + 基准 PWM      | void    | 初始化双轮控制器           |
+| `Speed_SetTarget(sc, speed_cm_s)`           | 控制器指针 + 目标速度      | void    | 设置直行目标速度           |
+| `Speed_SetDifferential(sc, left, right)`    | 控制器指针 + 左右目标速度  | void    | 设置差速目标               |
+| `Speed_UpdateEncoders(sc, ...)`             | 控制器指针 + 脉冲数 + 方向 | void    | 更新编码器数据             |
+| `Speed_ControlUpdate(sc, dt, pwm_a, pwm_b)` | 控制器指针 + dt + 输出指针 | void    | 执行一次 PID 控制          |
+| `Speed_Stop(sc)`                            | 控制器指针                 | void    | 停止控制 (清零 + 重置 PID) |
+| `Speed_SetEnabled(sc, enabled)`             | 控制器指针 + 使能标志      | void    | 使能/禁用 PID              |
+| `Speed_ResetDistance(sc)`                   | 控制器指针                 | void    | 重置累计距离               |
+| `Speed_GetLeftDistance(sc)`                 | 控制器指针                 | int32_t | 左轮行驶距离 (mm)          |
+| `Speed_GetRightDistance(sc)`                | 控制器指针                 | int32_t | 右轮行驶距离 (mm)          |
+| `Speed_GetAverageDistance(sc)`              | 控制器指针                 | int32_t | 平均行驶距离 (mm)          |
+| `Speed_GetLeftSpeed_x10(sc)`                | 控制器指针                 | int16_t | 左轮滤波速度 (cm/s x10)    |
+| `Speed_GetRightSpeed_x10(sc)`               | 控制器指针                 | int16_t | 右轮滤波速度 (cm/s x10)    |
 
 #### 3.2.2 Control/steer_controller.c/h -- 转向控制器
 
@@ -581,16 +588,17 @@ EMA_ALPHA = 0.4, 即新速度占 40% 权重, 旧滤波值占 60% 权重, 有效�
 
 **PID 参数**:
 
-| 参数 | 默认值 | 说明 |
-|------|--------|------|
-| `STEER_KP` | 2.5 | 比例增益 |
-| `STEER_KI` | 0.1 | 积分增益 |
-| `STEER_KD` | 0.5 | 微分增益 |
-| `STEER_DEADBAND` | 1.0 | 死区 (线位置偏差小于此值不调节) |
-| `STEER_OUTPUT_MAX` | 300 mm/s | 最大速度差输出 |
-| `STEER_SEP_THRESHOLD` | 30.0 | 偏差大时禁用积分 |
+| 参数                    | 默认值   | 说明                            |
+| ----------------------- | -------- | ------------------------------- |
+| `STEER_KP`            | 2.5      | 比例增益                        |
+| `STEER_KI`            | 0.1      | 积分增益                        |
+| `STEER_KD`            | 0.5      | 微分增益                        |
+| `STEER_DEADBAND`      | 1.0      | 死区 (线位置偏差小于此值不调节) |
+| `STEER_OUTPUT_MAX`    | 300 mm/s | 最大速度差输出                  |
+| `STEER_SEP_THRESHOLD` | 30.0     | 偏差大时禁用积分                |
 
 **控制原理**:
+
 - setpoint = 0 (目标线在正中)
 - current_value = line_position (正值=偏右, 负值=偏左)
 - PID 输出 = 速度差 (mm/s), 正值=左轮加速/右轮减速
@@ -598,13 +606,13 @@ EMA_ALPHA = 0.4, 即新速度占 40% 权重, 旧滤波值占 60% 权重, 有效�
 
 **API 函数**:
 
-| 函数 | 入参 | 返回值 | 说明 |
-|------|------|--------|------|
-| `Steer_Init(st)` | 控制器指针 | void | 初始化转向控制器 |
-| `Steer_Compute(st, pos, detected, dt)` | 控制器指针 + 位置 + 检测标志 + dt | float (mm/s) | 执行转向 PID |
-| `Steer_SetEnabled(st, enabled)` | 控制器指针 + 使能标志 | void | 使能/禁用 |
-| `Steer_Reset(st)` | 控制器指针 | void | 重置 PID 状态 |
-| `Steer_GetDifferential(st)` | 控制器指针 | float | 获取当前速度差 |
+| 函数                                     | 入参                              | 返回值       | 说明             |
+| ---------------------------------------- | --------------------------------- | ------------ | ---------------- |
+| `Steer_Init(st)`                       | 控制器指针                        | void         | 初始化转向控制器 |
+| `Steer_Compute(st, pos, detected, dt)` | 控制器指针 + 位置 + 检测标志 + dt | float (mm/s) | 执行转向 PID     |
+| `Steer_SetEnabled(st, enabled)`        | 控制器指针 + 使能标志             | void         | 使能/禁用        |
+| `Steer_Reset(st)`                      | 控制器指针                        | void         | 重置 PID 状态    |
+| `Steer_GetDifferential(st)`            | 控制器指针                        | float        | 获取当前速度差   |
 
 #### 3.2.3 Control/heading_controller.c/h -- 航向控制器 (备用)
 
@@ -612,15 +620,16 @@ EMA_ALPHA = 0.4, 即新速度占 40% 权重, 旧滤波值占 60% 权重, 有效�
 
 **PID 参数**:
 
-| 参数 | 默认值 | 说明 |
-|------|--------|------|
-| `HEADING_KP` | 6.0 | 比例增益 |
-| `HEADING_KI` | 0.05 | 积分增益 |
-| `HEADING_KD` | 0.3 | 微分增益 |
-| `HEADING_DEADBAND` | 0.5 度 | 死区 |
+| 参数                   | 默认值   | 说明       |
+| ---------------------- | -------- | ---------- |
+| `HEADING_KP`         | 6.0      | 比例增益   |
+| `HEADING_KI`         | 0.05     | 积分增益   |
+| `HEADING_KD`         | 0.3      | 微分增益   |
+| `HEADING_DEADBAND`   | 0.5 度   | 死区       |
 | `HEADING_OUTPUT_MAX` | 200 mm/s | 最大速度差 |
 
 **控制原理**:
+
 - 记录初始偏航角为参考方向
 - 每次计算当前 Yaw 与参考方向的偏差
 - 偏差通过 PID 转换为速度差修正
@@ -628,16 +637,16 @@ EMA_ALPHA = 0.4, 即新速度占 40% 权重, 旧滤波值占 60% 权重, 有效�
 
 **API 函数**:
 
-| 函数 | 入参 | 返回值 | 说明 |
-|------|------|--------|------|
-| `Heading_Init(hc)` | 控制器指针 | void | 初始化 |
-| `Heading_Lock(hc, yaw)` | 控制器指针 + 当前 Yaw | void | 锁定当前航向 |
-| `Heading_SetTarget(hc, yaw)` | 控制器指针 + 目标 Yaw | void | 设置目标航向 |
-| `Heading_Compute(hc, yaw, dt)` | 控制器指针 + 当前Yaw + dt | float | 航向 PID 计算 |
-| `Heading_SetEnabled(hc, en)` | 控制器指针 + 使能位 | void | 使能/禁用 |
-| `Heading_Reset(hc)` | 控制器指针 | void | 重置 |
-| `Heading_GetDifferential(hc)` | 控制器指针 | float | 获取速度差 |
-| `Heading_GetError(hc)` | 控制器指针 | float | 获取角度误差 |
+| 函数                             | 入参                      | 返回值 | 说明          |
+| -------------------------------- | ------------------------- | ------ | ------------- |
+| `Heading_Init(hc)`             | 控制器指针                | void   | 初始化        |
+| `Heading_Lock(hc, yaw)`        | 控制器指针 + 当前 Yaw     | void   | 锁定当前航向  |
+| `Heading_SetTarget(hc, yaw)`   | 控制器指针 + 目标 Yaw     | void   | 设置目标航向  |
+| `Heading_Compute(hc, yaw, dt)` | 控制器指针 + 当前Yaw + dt | float  | 航向 PID 计算 |
+| `Heading_SetEnabled(hc, en)`   | 控制器指针 + 使能位       | void   | 使能/禁用     |
+| `Heading_Reset(hc)`            | 控制器指针                | void   | 重置          |
+| `Heading_GetDifferential(hc)`  | 控制器指针                | float  | 获取速度差    |
+| `Heading_GetError(hc)`         | 控制器指针                | float  | 获取角度误差  |
 
 ---
 
@@ -648,6 +657,7 @@ EMA_ALPHA = 0.4, 即新速度占 40% 权重, 旧滤波值占 60% 权重, 有效�
 **PID 算法类型**: 位置式 PID, 带积分分离、Anti-Windup、死区、输出限幅。
 
 **公式**:
+
 ```
 error = setpoint - current_value
 
@@ -661,6 +671,7 @@ output = P_term + I_term + D_term   (然后钳位到 [output_min, output_max])
 ```
 
 **特性**:
+
 - 死区 (Deadband): 偏差小于阈值不调节, 防止小偏差抖动
 - 积分分离 (Separation): 偏差大于 `sep_threshold` 时禁用积分, 防止大偏差积分 Windup
 - Anti-Windup: 积分项钳位到 `[integral_min, integral_max]`
@@ -668,40 +679,40 @@ output = P_term + I_term + D_term   (然后钳位到 [output_min, output_max])
 
 **`PID_Config` 结构体**:
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `Kp` | `float` | 比例增益 |
-| `Ki` | `float` | 积分增益 |
-| `Kd` | `float` | 微分增益 |
-| `deadband` | `float` | 死区范围 |
-| `output_max/min` | `float` | 输出限幅 |
-| `integral_max/min` | `float` | 积分限幅 |
-| `sep_threshold` | `float` | 积分分离阈值 |
+| 字段                 | 类型      | 说明         |
+| -------------------- | --------- | ------------ |
+| `Kp`               | `float` | 比例增益     |
+| `Ki`               | `float` | 积分增益     |
+| `Kd`               | `float` | 微分增益     |
+| `deadband`         | `float` | 死区范围     |
+| `output_max/min`   | `float` | 输出限幅     |
+| `integral_max/min` | `float` | 积分限幅     |
+| `sep_threshold`    | `float` | 积分分离阈值 |
 
 **`PID_Controller` 结构体**:
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `cfg` | `PID_Config` | 参数配置 (可在线修改) |
-| `setpoint` | `float` | 目标值 |
-| `current_value` | `float` | 当前测量值 |
-| `error` | `float` | 本次偏差 |
-| `prev_error` | `float` | 上次偏差 (用于 D 项) |
-| `integral` | `float` | 积分累积值 |
-| `output` | `float` | PID 输出 |
-| `first_cycle` | `uint8_t` | 首周期标志 |
+| 字段              | 类型           | 说明                  |
+| ----------------- | -------------- | --------------------- |
+| `cfg`           | `PID_Config` | 参数配置 (可在线修改) |
+| `setpoint`      | `float`      | 目标值                |
+| `current_value` | `float`      | 当前测量值            |
+| `error`         | `float`      | 本次偏差              |
+| `prev_error`    | `float`      | 上次偏差 (用于 D 项)  |
+| `integral`      | `float`      | 积分累积值            |
+| `output`        | `float`      | PID 输出              |
+| `first_cycle`   | `uint8_t`    | 首周期标志            |
 
 **API 函数**:
 
-| 函数 | 入参 | 返回值 | 说明 |
-|------|------|--------|------|
-| `PID_Init(pid, cfg)` | 控制器指针 + 参数配置 | void | 初始化控制器 |
-| `PID_SetSetpoint(pid, sp)` | 控制器指针 + 目标值 | void | 设置目标值 |
-| `PID_Compute(pid, val, dt)` | 控制器指针 + 测量值 + dt | float | 执行一次 PID 计算 |
-| `PID_Reset(pid)` | 控制器指针 | void | 重置状态 (清零积分/误差) |
-| `PID_SetTunings(pid, Kp, Ki, Kd)` | 控制器指针 + 新参数 | void | 在线修改 PID 参数 |
-| `PID_GetError(pid)` | 控制器指针 | float | 获取当前偏差 |
-| `PID_GetOutput(pid)` | 控制器指针 | float | 获取当前输出 |
+| 函数                                | 入参                     | 返回值 | 说明                     |
+| ----------------------------------- | ------------------------ | ------ | ------------------------ |
+| `PID_Init(pid, cfg)`              | 控制器指针 + 参数配置    | void   | 初始化控制器             |
+| `PID_SetSetpoint(pid, sp)`        | 控制器指针 + 目标值      | void   | 设置目标值               |
+| `PID_Compute(pid, val, dt)`       | 控制器指针 + 测量值 + dt | float  | 执行一次 PID 计算        |
+| `PID_Reset(pid)`                  | 控制器指针               | void   | 重置状态 (清零积分/误差) |
+| `PID_SetTunings(pid, Kp, Ki, Kd)` | 控制器指针 + 新参数      | void   | 在线修改 PID 参数        |
+| `PID_GetError(pid)`               | 控制器指针               | float  | 获取当前偏差             |
+| `PID_GetOutput(pid)`              | 控制器指针               | float  | 获取当前输出             |
 
 ---
 
@@ -711,27 +722,28 @@ output = P_term + I_term + D_term   (然后钳位到 [output_min, output_max])
 
 **TB6612FNG 控制真值表** (单通道):
 
-| IN1 | IN2 | STBY | PWM | 输出状态 |
-|-----|-----|------|-----|----------|
-| 0 | 0 | x | x | 短路刹车 (电机两端短接 GND) |
-| 1 | 1 | x | x | 短路刹车 |
-| 1 | 0 | 1 | P | 正转 (CW), 速度 = PWM 占空比 |
-| 0 | 1 | 1 | P | 反转 (CCW), 速度 = PWM 占空比 |
-| x | x | 0 | x | 待机 (H 桥高阻态, 电机惯性滑行) |
+| IN1 | IN2 | STBY | PWM | 输出状态                        |
+| --- | --- | ---- | --- | ------------------------------- |
+| 0   | 0   | x    | x   | 短路刹车 (电机两端短接 GND)     |
+| 1   | 1   | x    | x   | 短路刹车                        |
+| 1   | 0   | 1    | P   | 正转 (CW), 速度 = PWM 占空比    |
+| 0   | 1   | 1    | P   | 反转 (CCW), 速度 = PWM 占空比   |
+| x   | x   | 0    | x   | 待机 (H 桥高阻态, 电机惯性滑行) |
 
 **引脚映射**:
 
-| 信号 | MCU 引脚 | 方向/功能 |
-|------|----------|-----------|
-| PWMA | PA8 | TIMA0 CCP0, 左轮 PWM |
-| PWMB | PA9 | TIMA0 CCP1, 右轮 PWM |
-| AIN1 | PB4 | 左轮方向 IN1 |
-| AIN2 | PB5 | 左轮方向 IN2 |
-| BIN1 | PB6 | 右轮方向 IN1 |
-| BIN2 | PB7 | 右轮方向 IN2 |
-| STBY | PA12 | 待机控制 (0=待机/1=工作) |
+| 信号 | MCU 引脚 | 方向/功能                |
+| ---- | -------- | ------------------------ |
+| PWMA | PA8      | TIMA0 CCP0, 左轮 PWM     |
+| PWMB | PA9      | TIMA0 CCP1, 右轮 PWM     |
+| AIN1 | PB4      | 左轮方向 IN1             |
+| AIN2 | PB5      | 左轮方向 IN2             |
+| BIN1 | PB6      | 右轮方向 IN1             |
+| BIN2 | PB7      | 右轮方向 IN2             |
+| STBY | PA12     | 待机控制 (0=待机/1=工作) |
 
 **PWM 参数**:
+
 - 定时器: TIMA0, 边沿对齐 PWM
 - 时钟: BUSCLK / 8 = 4MHz (@32MHz BUSCLK)
 - 周期: 1000 计数 → 频率 4kHz
@@ -743,103 +755,107 @@ output = P_term + I_term + D_term   (然后钳位到 [output_min, output_max])
 
 **API 函数**:
 
-| 函数 | 入参 | 返回值 | 说明 |
-|------|------|--------|------|
-| `Motor_Init()` | 无 | void | 初始化: 全部控制引脚拉低, PWM 清零 |
-| `Motor_SelfTest()` | 无 | void | 电机自检: 依次短时驱动两电机各 500ms |
-| `Motor_BalanceTest(pwm, balance_l)` | 测试 PWM + 补偿量输出指针 | void | 双轮同步测试: 同PWM跑500ms, 算L/R脉冲比 |
-| `Motor_Set_Speed(speed_a, speed_b, dir_a, dir_b)` | 速度(0-999) + 方向常量 | void | 设置双电机速度和方向 |
-| `Motor_Stop()` | 无 | void | 紧急停止: PWM清零 + 方向刹车 + 待机 |
-| `Key_Is_Pressed()` | 无 | uint8_t | 读取按键状态 (0=松开/1=按下) |
+| 函数                                                | 入参                      | 返回值  | 说明                                    |
+| --------------------------------------------------- | ------------------------- | ------- | --------------------------------------- |
+| `Motor_Init()`                                    | 无                        | void    | 初始化: 全部控制引脚拉低, PWM 清零      |
+| `Motor_SelfTest()`                                | 无                        | void    | 电机自检: 依次短时驱动两电机各 500ms    |
+| `Motor_BalanceTest(pwm, balance_l)`               | 测试 PWM + 补偿量输出指针 | void    | 双轮同步测试: 同PWM跑500ms, 算L/R脉冲比 |
+| `Motor_Set_Speed(speed_a, speed_b, dir_a, dir_b)` | 速度(0-999) + 方向常量    | void    | 设置双电机速度和方向                    |
+| `Motor_Stop()`                                    | 无                        | void    | 紧急停止: PWM清零 + 方向刹车 + 待机     |
+| `Key_Is_Pressed()`                                | 无                        | uint8_t | 读取按键状态 (0=松开/1=按下)            |
 
-#### 3.4.2 BSP/encoder.c/h -- MG310 霍尔编码器
+#### 3.4.2 BSP/encoder.c/h -- JGB37-520 霍尔编码器
 
 **引脚映射**:
 
-| 编码器 | A 相 (脉冲中断) | B相 (方向检测, 只读) |
-|--------|----------------|---------------------|
-| 左轮 (Motor A) | PA25 (双边沿) | PA31 |
-| 右轮 (Motor B) | PA26 (双边沿) | PA28 |
+| 编码器         | A 相 (脉冲中断) | B相 (方向检测, 只读) |
+| -------------- | --------------- | -------------------- |
+| 左轮 (Motor A) | PA25 (双边沿)   | PA31                 |
+| 右轮 (Motor B) | PA26 (双边沿)   | PA28                 |
 
 **物理参数**:
 
-| 参数宏 | 默认值 | 说明 |
-|--------|--------|------|
-| `WHEEL_DIAMETER_MM` | 48.0 | 轮胎直径 (mm) |
-| `WHEEL_CIRCUMFERENCE_MM` | 150.80 | 轮胎周长 (mm), π x 48 |
-| `ENCODER_PPR` | 520 | 双边沿每转脉冲 (13PPR x 20减速比 x 2 边沿) |
-| `ENCODER_MM_PER_PULSE` | 0.299 | 每个脉冲对应的毫米数 (标定值) |
-| `TRACK_WIDTH_MM` | 208.0 | 左右轮中心间距 (mm, 用户实测) |
+| 参数宏                     | 默认值 | 说明                                       |
+| -------------------------- | ------ | ------------------------------------------ |
+| `WHEEL_DIAMETER_MM`      | 68.0   | 轮胎直径 (mm)                              |
+| `WHEEL_CIRCUMFERENCE_MM` | 213.63 | 轮胎周长 (mm), π x 68                     |
+| `ENCODER_PPR`            | 414    | 双边沿每转脉冲 (11PPR x 18.8减速比 x 2 边沿) |
+| `ENCODER_MM_PER_PULSE`   | 0.517  | 每个脉冲对应的毫米数 (标定值)              |
+| `TRACK_WIDTH_MM`         | 220.0  | 左右轮中心间距 (mm, 用户实测)              |
 
-**PPR 计算说明**: MG310 编码器电机轴 13PPR, 减速比 1:20, 输出轴 260PPR。双边沿计数后 (上升沿+下降沿都计数), 有效 PPR 变为 260 x 2 = 520 PPR。
+**PPR 计算说明**: JGB37-520 编码器电机轴 11PPR, 减速比 1:18.8, 输出轴 207PPR。双边沿计数后 (上升沿+下降沿都计数), 有效 PPR 变为 207 x 2 = 414 PPR。
 
 **`Encoder_Data` 结构体**:
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `pulse_count` | `volatile int32_t` | 当前脉冲累计值 |
-| `last_count` | `int32_t` | 上次计数值快照 |
-| `delta_pulses` | `int32_t` | 本次增量脉冲 |
-| `speed_mm_s` | `float` | 速度 (mm/s) |
-| `distance_mm` | `float` | 累计距离 (mm) |
+| 字段             | 类型                 | 说明           |
+| ---------------- | -------------------- | -------------- |
+| `pulse_count`  | `volatile int32_t` | 当前脉冲累计值 |
+| `last_count`   | `int32_t`          | 上次计数值快照 |
+| `delta_pulses` | `int32_t`          | 本次增量脉冲   |
+| `speed_mm_s`   | `float`            | 速度 (mm/s)    |
+| `distance_mm`  | `float`            | 累计距离 (mm)  |
 
 **API 函数**:
 
-| 函数 | 入参 | 返回值 | 说明 |
-|------|------|--------|------|
-| `Encoder_Init()` | 无 | void | 清零软件状态 |
-| `Encoder_UpdateSpeed(dt_ms)` | 时间间隔 (ms) | void | 计算速度和距离 |
-| `Encoder_GetPulsesA()` | 无 | int32_t | 左轮脉冲累计值 |
-| `Encoder_GetPulsesB()` | 无 | int32_t | 右轮脉冲累计值 |
-| `Encoder_PulsesToMM(pulses)` | 脉冲数 | float | 脉冲 → 毫米转换 |
-| `Encoder_MMToPulses(mm)` | 毫米数 | int32_t | 毫米 → 脉冲转换 |
+| 函数                           | 入参          | 返回值  | 说明             |
+| ------------------------------ | ------------- | ------- | ---------------- |
+| `Encoder_Init()`             | 无            | void    | 清零软件状态     |
+| `Encoder_UpdateSpeed(dt_ms)` | 时间间隔 (ms) | void    | 计算速度和距离   |
+| `Encoder_GetPulsesA()`       | 无            | int32_t | 左轮脉冲累计值   |
+| `Encoder_GetPulsesB()`       | 无            | int32_t | 右轮脉冲累计值   |
+| `Encoder_PulsesToMM(pulses)` | 脉冲数        | float   | 脉冲 → 毫米转换 |
+| `Encoder_MMToPulses(mm)`     | 毫米数        | int32_t | 毫米 → 脉冲转换 |
 
 **注意**: GPIO 和中断配置在 `ti_msp_dl_config.c` 中, ISR 在 `main.c` 中, 本文件仅负责软件状态和数据转换。
 
 #### 3.4.3 BSP/grayscale.c/h -- 八路灰度传感器
 
 **硬件连接**:
+
 - 3-bit MUX 地址选择: AD0=PA14 (LSB), AD1=PA15, AD2=PA16 (MSB)
 - 输出信号: OUT=PA17, 传感器 OUT=LOW (白/反射) 取反后返回 1=白, OUT=HIGH (黑/吸收) 取反后返回 0=黑
 
 **通道建立时间**: >= 50us, 8 通道完整读取时间 = 8 x 50us = 400us。
 
 **线位置算法** (加权平均法):
+
 ```
 权值表: [-8, -5, -2, -1, +1, +2, +5, +8]  (左4通道负权, 右4通道正权)
 
 position = Σ(weight[i]) / count_black  (仅对黑色通道求和)
 ```
+
 输出范围: -100 (极左) ~ 0 (正中) ~ +100 (极右)
 
 **滑动窗口滤波**: 4 样本移动平均, 平滑线位置抖动。
 
 **`GrayscaleData` 结构体**:
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `raw_position` | `int16_t` | 原始线位置 (-100~+100) |
-| `filtered_position` | `int16_t` | 滤波后线位置 |
+| 字段                  | 类型         | 说明                     |
+| --------------------- | ------------ | ------------------------ |
+| `raw_position`      | `int16_t`  | 原始线位置 (-100~+100)   |
+| `filtered_position` | `int16_t`  | 滤波后线位置             |
 | `channel_values[8]` | `uint16_t` | 8 通道原始值 (1=白/0=黑) |
-| `line_detected` | `uint8_t` | 至少 1 个通道为黑 |
-| `line_count` | `uint8_t` | 检测到黑线的通道数 |
+| `line_detected`     | `uint8_t`  | 至少 1 个通道为黑        |
+| `line_count`        | `uint8_t`  | 检测到黑线的通道数       |
 
 **API 函数**:
 
-| 函数 | 入参 | 返回值 | 说明 |
-|------|------|--------|------|
-| `Grayscale_Init()` | 无 | void | 初始化滤波窗口 |
-| `Grayscale_ReadAll(values)` | [out] 8元素数组 | void | 读取全部 8 通道 |
-| `Grayscale_ReadChannel(ch)` | 通道号 (0-7) | uint16_t | 读单个通道 |
-| `Grayscale_CalcPosition(values)` | 8元素数组 | int16_t | 算线位置 |
-| `Grayscale_Update(data)` | [out] 结果结构体 | void | 读+算+滤波, 一次完成 |
-| `Grayscale_Visualize(values, buf)` | 8元素数组 + [out] 9字节buf | void | 生成可视化字符串 "#_#___##" |
+| 函数                                 | 入参                       | 返回值   | 说明                        |
+| ------------------------------------ | -------------------------- | -------- | --------------------------- |
+| `Grayscale_Init()`                 | 无                         | void     | 初始化滤波窗口              |
+| `Grayscale_ReadAll(values)`        | [out] 8元素数组            | void     | 读取全部 8 通道             |
+| `Grayscale_ReadChannel(ch)`        | 通道号 (0-7)               | uint16_t | 读单个通道                  |
+| `Grayscale_CalcPosition(values)`   | 8元素数组                  | int16_t  | 算线位置                    |
+| `Grayscale_Update(data)`           | [out] 结果结构体           | void     | 读+算+滤波, 一次完成        |
+| `Grayscale_Visualize(values, buf)` | 8元素数组 + [out] 9字节buf | void     | 生成可视化字符串 "#_#___##" |
 
 #### 3.4.4 BSP/mpu6050.c/h -- MPU6050 陀螺仪
 
 **配置**: I2C0 (PA10 SDA / PA11 SCL), 地址 0x68, DMP @200Hz, INT 下降沿 PA27
 
 **初始化流程**:
+
 1. `MPU6050_initialize()`: 读 WHO_AM_I 验证 → 设置时钟源 Y Gyro PLL → 陀螺仪量程 ±2000dps → 加速度计量程 ±2g → 退出睡眠
 2. `DMP_Init()`: 加载 DMP 固件 → 设置传感器组合 → 配置 FIFO → 设置采样率 → 设置方向矩阵 → 使能 DMP 特性 (6轴四元数/姿态角/原始加速度/校准陀螺仪) → 自检 → 使能 DMP
 3. 如果任何步骤失败 → `mpu6050_ready = 0` (不重启MCU, 继续运行但无陀螺仪数据)
@@ -848,63 +864,64 @@ position = Σ(weight[i]) / count_black  (仅对黑色通道求和)
 
 **全局变量**:
 
-| 变量 | 类型 | 说明 |
-|------|------|------|
-| `mpu6050_ready` | `volatile uint8_t` | DMP 初始化成功标志 |
-| `Yaw` / `Pitch` / `Roll` | `float` | 欧拉角 (度) |
-| `gyro[3]` | `short` | DMP 校准后角速度 (LSB) |
-| `accel[3]` | `short` | DMP 原始加速度 (LSB) |
+| 变量                           | 类型                 | 说明                   |
+| ------------------------------ | -------------------- | ---------------------- |
+| `mpu6050_ready`              | `volatile uint8_t` | DMP 初始化成功标志     |
+| `Yaw` / `Pitch` / `Roll` | `float`            | 欧拉角 (度)            |
+| `gyro[3]`                    | `short`            | DMP 校准后角速度 (LSB) |
+| `accel[3]`                   | `short`            | DMP 原始加速度 (LSB)   |
 
 **API 函数**:
 
-| 函数 | 入参 | 返回值 | 说明 |
-|------|------|--------|------|
-| `MPU6050_initialize()` | 无 | void | 基础初始化 (时钟+量程+唤醒) |
-| `MPU6050_testConnection()` | 无 | uint8_t | 检测 WHO_AM_I == 0x68 |
-| `MPU6050_getDeviceID()` | 无 | uint8_t | 读设备 ID 寄存器 |
-| `DMP_Init()` | 无 | void | DMP 固件加载与初始化 |
-| `Read_DMP()` | 无 | void | 读 DMP 姿态数据 (在 ISR 中调用) |
-| `Read_Temperature()` | 无 | int | 读温度传感器 (摄氏度 x10) |
+| 函数                         | 入参 | 返回值  | 说明                            |
+| ---------------------------- | ---- | ------- | ------------------------------- |
+| `MPU6050_initialize()`     | 无   | void    | 基础初始化 (时钟+量程+唤醒)     |
+| `MPU6050_testConnection()` | 无   | uint8_t | 检测 WHO_AM_I == 0x68           |
+| `MPU6050_getDeviceID()`    | 无   | uint8_t | 读设备 ID 寄存器                |
+| `DMP_Init()`               | 无   | void    | DMP 固件加载与初始化            |
+| `Read_DMP()`               | 无   | void    | 读 DMP 姿态数据 (在 ISR 中调用) |
+| `Read_Temperature()`       | 无   | int     | 读温度传感器 (摄氏度 x10)       |
 
 #### 3.4.5 BSP/key.c/h -- 按键驱动
 
 **硬件**: PB21, 按键接 GND, 内部上拉, 按下=低电平 (代码中取反, 按下=1)。
 
 **消抖策略**:
+
 - 电平跳变时记录跳变时刻, 冻结状态机
 - 稳定 40ms 后状态机恢复运作
 - 使用 `stable_time` 记录当前电平的稳定起始时间
 
 **事件检测阈值**:
 
-| 宏 | 值 (ms) | 含义 |
-|----|---------|------|
-| `KEY_DEBOUNCE_MS` | 40 | 消抖稳定时间 |
-| `KEY_SHORT_MAX_MS` | 500 | 短按最大持续时间 |
-| `KEY_LONG_MIN_MS` | 500 | 长按最小持续时间 |
-| `KEY_LONG_MAX_MS` | 5000 | 长按最大持续时间 (>5000=超长按) |
-| `KEY_VERYLONG_MIN_MS` | 5000 | 超长按最小持续时间 |
-| `KEY_DOUBLE_INTERVAL_MS` | 400 | 双击最大间隔 |
+| 宏                         | 值 (ms) | 含义                            |
+| -------------------------- | ------- | ------------------------------- |
+| `KEY_DEBOUNCE_MS`        | 40      | 消抖稳定时间                    |
+| `KEY_SHORT_MAX_MS`       | 500     | 短按最大持续时间                |
+| `KEY_LONG_MIN_MS`        | 500     | 长按最小持续时间                |
+| `KEY_LONG_MAX_MS`        | 5000    | 长按最大持续时间 (>5000=超长按) |
+| `KEY_VERYLONG_MIN_MS`    | 5000    | 超长按最小持续时间              |
+| `KEY_DOUBLE_INTERVAL_MS` | 400     | 双击最大间隔                    |
 
 **`KeyEvent` 枚举**:
 
-| 事件 | 值 | 说明 |
-|------|-----|------|
-| `KEY_EVENT_NONE` | 0 | 无事件 |
-| `KEY_EVENT_SHORT` | 1 | 短按 (<500ms) |
-| `KEY_EVENT_LONG` | 2 | 长按 (500ms~5s) |
-| `KEY_EVENT_DOUBLE` | 3 | 双击 (两次短按间隔 <400ms) |
-| `KEY_EVENT_VERYLONG` | 4 | 超长按 (>5s) |
+| 事件                   | 值 | 说明                       |
+| ---------------------- | -- | -------------------------- |
+| `KEY_EVENT_NONE`     | 0  | 无事件                     |
+| `KEY_EVENT_SHORT`    | 1  | 短按 (<500ms)              |
+| `KEY_EVENT_LONG`     | 2  | 长按 (500ms~5s)            |
+| `KEY_EVENT_DOUBLE`   | 3  | 双击 (两次短按间隔 <400ms) |
+| `KEY_EVENT_VERYLONG` | 4  | 超长按 (>5s)               |
 
 **双击检测**: 第一次短按不立即返回, 而是 `double_armed = 1` 并记录释放时间; 如果在 400ms 内检测到第二次短按则返回 DOUBLE; 如果超时则返回 SHORT (确认单次短按)。
 
 **API 函数**:
 
-| 函数 | 入参 | 返回值 | 说明 |
-|------|------|--------|------|
-| `Key_Init(ks)` | 状态结构体指针 | void | 初始化按键状态 |
-| `Key_Scan(ks, current_ms)` | 状态指针 + 当前时间 | `KeyEvent` | 按键扫描状态机 |
-| `Key_IsPressed()` | 无 | uint8_t | 读当前电平 (已消抖) |
+| 函数                         | 入参                | 返回值       | 说明                |
+| ---------------------------- | ------------------- | ------------ | ------------------- |
+| `Key_Init(ks)`             | 状态结构体指针      | void         | 初始化按键状态      |
+| `Key_Scan(ks, current_ms)` | 状态指针 + 当前时间 | `KeyEvent` | 按键扫描状态机      |
+| `Key_IsPressed()`          | 无                  | uint8_t      | 读当前电平 (已消抖) |
 
 #### 3.4.6 BSP/lcd_st7735s.c/h -- ST7735S LCD 驱动
 
@@ -916,17 +933,17 @@ position = Σ(weight[i]) / count_black  (仅对黑色通道求和)
 
 **API 函数**:
 
-| 函数 | 入参 | 返回值 | 说明 |
-|------|------|--------|------|
-| `LCD_GPIO_Init()` | 无 | void | GPIO 初始化 |
-| `LCD_SPI_Init()` | 无 | void | SPI1 初始化 |
-| `LCD_Init()` | 无 | void | 完整初始化 (GPIO+SPI+命令序列+清屏) |
-| `LCD_Clear(color)` | 16位 RGB565 颜色 | void | 全屏填充 |
-| `LCD_DrawPixel(x, y, color)` | 坐标 + 颜色 | void | 绘单个像素点 |
-| `LCD_Fill(x, y, w, h, color)` | 矩形区域 + 颜色 | void | 填充矩形 |
-| `LCD_ShowChar(x, y, ch, color, bg)` | 坐标 + 字符 + 颜色 | void | 显示 1 个 ASCII 字符 |
-| `LCD_ShowString(x, y, str, color, bg)` | 坐标 + 字符串 + 颜色 | void | 显示字符串 (支持 \\n 换行) |
-| `LCD_SetRotation(rot)` | 旋转角度 | void | 设置显示旋转 (预留, 当前空) |
+| 函数                                     | 入参                 | 返回值 | 说明                                |
+| ---------------------------------------- | -------------------- | ------ | ----------------------------------- |
+| `LCD_GPIO_Init()`                      | 无                   | void   | GPIO 初始化                         |
+| `LCD_SPI_Init()`                       | 无                   | void   | SPI1 初始化                         |
+| `LCD_Init()`                           | 无                   | void   | 完整初始化 (GPIO+SPI+命令序列+清屏) |
+| `LCD_Clear(color)`                     | 16位 RGB565 颜色     | void   | 全屏填充                            |
+| `LCD_DrawPixel(x, y, color)`           | 坐标 + 颜色          | void   | 绘单个像素点                        |
+| `LCD_Fill(x, y, w, h, color)`          | 矩形区域 + 颜色      | void   | 填充矩形                            |
+| `LCD_ShowChar(x, y, ch, color, bg)`    | 坐标 + 字符 + 颜色   | void   | 显示 1 个 ASCII 字符                |
+| `LCD_ShowString(x, y, str, color, bg)` | 坐标 + 字符串 + 颜色 | void   | 显示字符串 (支持\\n 换行)           |
+| `LCD_SetRotation(rot)`                 | 旋转角度             | void   | 设置显示旋转 (预留, 当前空)         |
 
 #### 3.4.7 BSP/delay.c/h -- 精确延时
 
@@ -969,11 +986,11 @@ SysConfig 图形化配置工具的工程文件, 定义了所有外设和引脚�
 
 #### 3.5.3 keil/ -- Keil 工程文件
 
-| 文件 | 说明 |
-|------|------|
-| `empty_LP_MSPM0G3507_nortos_keil.uvprojx` | Keil 工程文件 (含编译选项、文件组、include path) |
-| `empty_LP_MSPM0G3507_nortos_keil.uvoptx` | Keil 选项文件 (调试器设置、窗口布局等本地配置) |
-| `mspm0g3507.sct` | 分散加载脚本 (内存布局: ROM=0x00000000, RAM=0x20000000) |
+| 文件                                        | 说明                                                    |
+| ------------------------------------------- | ------------------------------------------------------- |
+| `empty_LP_MSPM0G3507_nortos_keil.uvprojx` | Keil 工程文件 (含编译选项、文件组、include path)        |
+| `empty_LP_MSPM0G3507_nortos_keil.uvoptx`  | Keil 选项文件 (调试器设置、窗口布局等本地配置)          |
+| `mspm0g3507.sct`                          | 分散加载脚本 (内存布局: ROM=0x00000000, RAM=0x20000000) |
 
 ---
 
@@ -981,98 +998,100 @@ SysConfig 图形化配置工具的工程文件, 定义了所有外设和引脚�
 
 ### 4.1 编码器/物理参数 (encoder.h)
 
-| 参数 | 默认值 | 可调范围 | 文件 | 调大/调小影响 |
-|------|--------|----------|------|---------------|
-| `WHEEL_DIAMETER_MM` | 48.0 | 40~55 | encoder.h | 调大会使距离/速度计算偏大 |
-| `ENCODER_PPR` | 520 | 260~1040 | encoder.h | 调大=计算精度更高 (需匹配硬件计数方式) |
-| `ENCODER_MM_PER_PULSE` | 0.299 | 0.25~0.35 | encoder.h | 调大=每个脉冲对应更长的距离 (标定参数) |
-| `TRACK_WIDTH_MM` | 208.0 | 190~220 | encoder.h | 调大=航向纠正变弱; 调小=纠正变强 |
+| 参数                     | 默认值 | 可调范围  | 文件      | 调大/调小影响                          |
+| ------------------------ | ------ | --------- | --------- | -------------------------------------- |
+| `WHEEL_DIAMETER_MM`    | 48.0   | 40~55     | encoder.h | 调大会使距离/速度计算偏大              |
+| `ENCODER_PPR`          | 414    | 300~550   | encoder.h | 调大=计算精度更高 (需匹配硬件计数方式) |
+| `ENCODER_MM_PER_PULSE` | 0.517  | 0.45~0.60 | encoder.h | 调大=每个脉冲对应更长的距离 (标定参数) |
+| `TRACK_WIDTH_MM`       | 220.0  | 200~240   | encoder.h | 调大=航向纠正变弱; 调小=纠正变强       |
 
 ### 4.2 速度 PID 参数 (speed_controller.h)
 
-| 参数 | 默认值 | 可调范围 | 调大影响 | 调小影响 |
-|------|--------|----------|----------|----------|
-| `SPEED_KP` | 16.0 | 5~40 | 响应更快, 可能超调震荡 | 响应更慢, 更平滑 |
-| `SPEED_KI` | 2.0 | 0~10 | 更快消除稳态误差, 可能震荡 | 稳态误差消除慢 |
-| `SPEED_KD` | 0.0 | 0~5 | 抑制超调 (当前未使用) | -- |
-| `SPEED_DEADBAND` | 0.5 cm/s | 0~5 | 更大死区, 小偏差不调节 | 更敏感, 可能抖动 |
-| `SPEED_OUTPUT_MAX` | 550 | 200~800 | PID 可输出更大的 PWM 增量 | 限制 PID 最大修正 |
-| `SPEED_EMA_ALPHA` | 0.4 | 0.1~0.8 | 滤波响应更快 (更接近原始) | 滤波更平滑 (但滞后) |
-| `SPEED_PWM_SLEW_LIMIT` | 200 | 50~500 | PWM 变化更快 | PWM 变化更平缓 |
-| `SPEED_SEP_THRESHOLD` | 20 cm/s | 10~40 | 积分分离更晚触发 | 更早禁用积分 |
+| 参数                     | 默认值   | 可调范围 | 调大影响                   | 调小影响            |
+| ------------------------ | -------- | -------- | -------------------------- | ------------------- |
+| `SPEED_KP`             | 16.0     | 5~40     | 响应更快, 可能超调震荡     | 响应更慢, 更平滑    |
+| `SPEED_KI`             | 2.0      | 0~10     | 更快消除稳态误差, 可能震荡 | 稳态误差消除慢      |
+| `SPEED_KD`             | 0.0      | 0~5      | 抑制超调 (当前未使用)      | --                  |
+| `SPEED_DEADBAND`       | 0.5 cm/s | 0~5      | 更大死区, 小偏差不调节     | 更敏感, 可能抖动    |
+| `SPEED_OUTPUT_MAX`     | 550      | 200~800  | PID 可输出更大的 PWM 增量  | 限制 PID 最大修正   |
+| `SPEED_EMA_ALPHA`      | 0.4      | 0.1~0.8  | 滤波响应更快 (更接近原始)  | 滤波更平滑 (但滞后) |
+| `SPEED_PWM_SLEW_LIMIT` | 200      | 50~500   | PWM 变化更快               | PWM 变化更平缓      |
+| `SPEED_SEP_THRESHOLD`  | 20 cm/s  | 10~40    | 积分分离更晚触发           | 更早禁用积分        |
 
 ### 4.3 转向 PID 参数 (steer_controller.h)
 
-| 参数 | 默认值 | 可调范围 | 调大影响 | 调小影响 |
-|------|--------|----------|----------|----------|
-| `STEER_KP` | 2.5 | 1~10 | 纠偏更强, 可能蛇形摆动 | 纠偏更弱, 可能跑离线 |
-| `STEER_KI` | 0.1 | 0~0.5 | 消除稳态偏移更有效 | 稳态偏移更大 |
-| `STEER_KD` | 0.5 | 0~2 | 抑制摆动, 但噪声更大 | 摆动抑制更弱 |
-| `STEER_DEADBAND` | 1.0 | 0.5~5 | 更大死区, 小偏移不纠 | 更敏感 |
-| `STEER_OUTPUT_MAX` | 300 mm/s | 100~500 | 最大差速更大 | 最大差速更小 |
+| 参数                 | 默认值   | 可调范围 | 调大影响               | 调小影响             |
+| -------------------- | -------- | -------- | ---------------------- | -------------------- |
+| `STEER_KP`         | 2.5      | 1~10     | 纠偏更强, 可能蛇形摆动 | 纠偏更弱, 可能跑离线 |
+| `STEER_KI`         | 0.1      | 0~0.5    | 消除稳态偏移更有效     | 稳态偏移更大         |
+| `STEER_KD`         | 0.5      | 0~2      | 抑制摆动, 但噪声更大   | 摆动抑制更弱         |
+| `STEER_DEADBAND`   | 1.0      | 0.5~5    | 更大死区, 小偏移不纠   | 更敏感               |
+| `STEER_OUTPUT_MAX` | 300 mm/s | 100~500  | 最大差速更大           | 最大差速更小         |
 
 ### 4.4 航向 PID 参数 (heading_controller.h, 备用)
 
-| 参数 | 默认值 | 可调范围 | 调大影响 | 调小影响 |
-|------|--------|----------|----------|----------|
-| `HEADING_KP` | 6.0 | 2~15 | 航向纠正更强 | 纠正更弱 |
-| `HEADING_KI` | 0.05 | 0~0.2 | 消除偏航漂移 | 漂移更大 |
-| `HEADING_KD` | 0.3 | 0~1 | 抑制超调 | 可能过冲 |
+| 参数           | 默认值 | 可调范围 | 调大影响     | 调小影响 |
+| -------------- | ------ | -------- | ------------ | -------- |
+| `HEADING_KP` | 6.0    | 2~15     | 航向纠正更强 | 纠正更弱 |
+| `HEADING_KI` | 0.05   | 0~0.2    | 消除偏航漂移 | 漂移更大 |
+| `HEADING_KD` | 0.3    | 0~1      | 抑制超调     | 可能过冲 |
 
 ### 4.5 M1 直线行驶参数 (mode_straight.c)
 
-| 参数 | 默认值 | 可调范围 | 调大影响 | 调小影响 |
-|------|--------|----------|----------|----------|
-| `STRAIGHT_TARGET_DIST_CM` | 200 | 10~500 | 行驶更远 | 行驶更近 |
-| `STRAIGHT_TARGET_SPEED_CM_S` | 60 | 10~100 | 车速更快 | 车速更慢 |
-| `STRAIGHT_TIMEOUT_S` | 15 | 5~60 | 更宽松的超时 | 更严格的超时 |
-| `STRAIGHT_STALL_MS` | 500 | 200~2000 | 堵转检测更宽松 | 堵转检测更灵敏 |
-| `PWM_OFFSET` | 120 | 50~200 | 所有速度段 PWM 整体提高 | 整体降低 |
-| `PWM_SLOPE` | 9.1 | 5~15 | 高速需要更多 PWM | 高速需要更少 PWM |
-| `ENC_HEADING_KP` | 0.2 | 0.05~0.5 | 航向纠正更强 | 纠正更弱 |
-| `ENC_HEADING_DEADZONE_DEG_S` | 3.0 | 1~10 | 死区更大 | 死区更小 |
-| `ENC_HEADING_MAX_CORRECTION` | 10.0 cm/s | 5~30 | 单轮最大速度差更大 | 最大差更小 |
-| `PWM_BALANCE_L_MINUS_R` | 0 | -50~+50 | 正值=减左轮 (左轮偏强时) | 负值=减右轮 |
-| `DECEL_CM_S2` | 25 | 10~50 | 减速更平缓 | 减速更急 |
-| `MIN_SPEED_END_CM_S` | 12 | 5~20 | 终点速度更高 | 终点速度更低 |
+| 参数                           | 默认值    | 可调范围 | 调大影响                 | 调小影响         |
+| ------------------------------ | --------- | -------- | ------------------------ | ---------------- |
+| `STRAIGHT_TARGET_DIST_CM`    | 200       | 10~500   | 行驶更远                 | 行驶更近         |
+| `STRAIGHT_TARGET_SPEED_CM_S` | 60        | 10~100   | 车速更快                 | 车速更慢         |
+| `STRAIGHT_TIMEOUT_S`         | 15        | 5~60     | 更宽松的超时             | 更严格的超时     |
+| `STRAIGHT_STALL_MS`          | 500       | 200~2000 | 堵转检测更宽松           | 堵转检测更灵敏   |
+| `PWM_OFFSET`                 | 120       | 50~200   | 所有速度段 PWM 整体提高  | 整体降低         |
+| `PWM_SLOPE`                  | 9.1       | 5~15     | 高速需要更多 PWM         | 高速需要更少 PWM |
+| `ENC_HEADING_KP`             | 0.2       | 0.05~0.5 | 航向纠正更强             | 纠正更弱         |
+| `ENC_HEADING_DEADZONE_DEG_S` | 3.0       | 1~10     | 死区更大                 | 死区更小         |
+| `ENC_HEADING_MAX_CORRECTION` | 10.0 cm/s | 5~30     | 单轮最大速度差更大       | 最大差更小       |
+| `PWM_BALANCE_L_MINUS_R`      | 0         | -50~+50  | 正值=减左轮 (左轮偏强时) | 负值=减右轮      |
+| `DECEL_CM_S2`                | 25        | 10~50    | 减速更平缓               | 减速更急         |
+| `MIN_SPEED_END_CM_S`         | 12        | 5~20     | 终点速度更高             | 终点速度更低     |
 
 ### 4.6 M2 巡线参数 (mode_line_track.c)
 
-| 参数 | 默认值 | 可调范围 | 调大影响 | 调小影响 |
-|------|--------|----------|----------|----------|
-| `TRACE_FAST_SPEED_CM_S` | 30 | 15~50 | 直道更快 | 直道更慢 |
-| `TRACE_SLOW_SPEED_CM_S` | 18 | 10~25 | 弯道更快 | 弯道更慢 |
-| `TRACE_TURN_SPEED_CM_S` | 20 | 10~30 | 原地旋转更快 | 旋转更慢 (更精确) |
-| `CORNER_LOST_MS` | 120 | 80~200 | 更难判定直角弯 | 更易误判 |
-| `CORNER_TARGET_DEG` | 82 | 75~90 | 旋转角度更大 | 旋转角度更小 |
-| `CORNER_FWD_MS` | 80 | 40~150 | 直行过弯心更远 | 直行过弯心更少 |
-| `TRACE_TIMEOUT_S` | 60 | 10~120 | 更宽松的超时 | 更严格 |
+| 参数                      | 默认值 | 可调范围 | 调大影响       | 调小影响          |
+| ------------------------- | ------ | -------- | -------------- | ----------------- |
+| `TRACE_FAST_SPEED_CM_S` | 30     | 15~50    | 直道更快       | 直道更慢          |
+| `TRACE_SLOW_SPEED_CM_S` | 18     | 10~25    | 弯道更快       | 弯道更慢          |
+| `TRACE_TURN_SPEED_CM_S` | 20     | 10~30    | 原地旋转更快   | 旋转更慢 (更精确) |
+| `CORNER_LOST_MS`        | 120    | 80~200   | 更难判定直角弯 | 更易误判          |
+| `CORNER_TARGET_DEG`     | 82     | 75~90    | 旋转角度更大   | 旋转角度更小      |
+| `CORNER_FWD_MS`         | 80     | 40~150   | 直行过弯心更远 | 直行过弯心更少    |
+| `TRACE_TIMEOUT_S`       | 60     | 10~120   | 更宽松的超时   | 更严格            |
 
 ### 4.7 电机参数 (motor.h)
 
-| 参数 | 默认值 | 可调范围 | 调大影响 | 调小影响 |
-|------|--------|----------|----------|----------|
-| `PWM_MAX` | 999 | (固定) | -- | -- |
-| `MOTOR_B_STARTUP_BOOST` | 18 | 0~50 | 右轮启动补偿更强 | 补偿更弱 |
-| `STARTUP_BOOST_CYCLES` | 3 | 1~10 | 补偿持续时间更长 (x10ms) | 补偿更短 |
+| 参数                      | 默认值 | 可调范围 | 调大影响                 | 调小影响 |
+| ------------------------- | ------ | -------- | ------------------------ | -------- |
+| `PWM_MAX`               | 999    | (固定)   | --                       | --       |
+| `MOTOR_B_STARTUP_BOOST` | 18     | 0~50     | 右轮启动补偿更强         | 补偿更弱 |
+| `STARTUP_BOOST_CYCLES`  | 3      | 1~10     | 补偿持续时间更长 (x10ms) | 补偿更短 |
 
 ---
 
 ## 5. 中断向量分配
 
-| 中断源 | 中断向量 | 优先级 | 触发条件 | 频率 | 处理函数 |
-|--------|----------|--------|----------|------|----------|
-| SysTick | SysTick_IRQn | 默认 | 定时器溢出 (80MHz/80000) | 1000Hz | `SysTick_Handler()` |
-| GPIOA (GROUP1) | GPIOA_INT_IRQn | 高 | PA25/PA26 双边沿 + PA27 下降沿 | 编码器可达数kHz, MPU6050 200Hz | `GROUP1_IRQHandler()` |
-| TIMA0 | (硬件 PWM, 无软件中断) | -- | 硬件自动产生 PWM 波 | 4kHz | -- |
-| I2C0 | I2C0_INT_IRQn | 默认 | I2C 传输完成/错误 | 与 DMP 库配合 | `I2C0_IRQHandler()` |
+| 中断源         | 中断向量               | 优先级 | 触发条件                       | 频率                           | 处理函数                |
+| -------------- | ---------------------- | ------ | ------------------------------ | ------------------------------ | ----------------------- |
+| SysTick        | SysTick_IRQn           | 默认   | 定时器溢出 (80MHz/80000)       | 1000Hz                         | `SysTick_Handler()`   |
+| GPIOA (GROUP1) | GPIOA_INT_IRQn         | 高     | PA25/PA26 双边沿 + PA27 下降沿 | 编码器可达数kHz, MPU6050 200Hz | `GROUP1_IRQHandler()` |
+| TIMA0          | (硬件 PWM, 无软件中断) | --     | 硬件自动产生 PWM 波            | 4kHz                           | --                      |
+| I2C0           | I2C0_INT_IRQn          | 默认   | I2C 传输完成/错误              | 与 DMP 库配合                  | `I2C0_IRQHandler()`   |
 
 **中断优先级设计**:
+
 - GPIOA GROUP1 优先级设为最高, 因为编码器双边沿中断频率可达数 kHz, 脉冲不可丢失
 - GROUP1_IRQHandler 中编码器处理 (脉冲+1+清标志) 放 MPU6050 的 `Read_DMP()` 前面, 缩短编码器中断窗口
 - M1 模式期间主动关闭 MPU6050 中断 (`DL_GPIO_disableInterrupt`), 消除 I2C 与编码器中断竞争
 
 **中断共享说明**:
+
 - PA25 (左编码器 A相), PA26 (右编码器 A相), PA27 (MPU6050 INT) 都挂在 GPIOA 上, 共用一个 GROUP1 中断向量
 - ISR 通过 `DL_GPIO_getEnabledInterruptStatus()` 读取并判断具体是哪个引脚触发
 
@@ -1165,7 +1184,7 @@ Motor_Set_Speed(speed_a, speed_b, dir_a, dir_b):
   5. 两轮都停时 STBY=0 (待机省电)
                               |
                               v
-      TIMA0 硬件自动输出 4kHz PWM 方波 → TB6612FNG H 桥 → MG310 电机转动
+      TIMA0 硬件自动输出 4kHz PWM 方波 → TB6612FNG H 桥 → JGB37-520 电机转动
 ```
 
 ---

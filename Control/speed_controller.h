@@ -44,13 +44,13 @@ extern "C" {
  * ============================================================================ */
 
 #define SPEED_KP                  16.0f   /* 增大以快速匹配目标速度 */
-#define SPEED_KI                  2.0f    /* 同步增大, 消除稳态误差 */
+#define SPEED_KI                  1.0f    /* 降半 (原2.0), 减少低速段积分累积 */
 #define SPEED_KD                  0.0f
 #define SPEED_DEADBAND            0.5f    /* cm/s */
 #define SPEED_OUTPUT_MAX          550.0f   /* 最大 PWM 增量, 覆盖高速 */
 #define SPEED_OUTPUT_MIN          -300.0f  /* 最大 PWM 减量, 覆盖低速爬行 */
-#define SPEED_INTEGRAL_MAX        400.0f
-#define SPEED_INTEGRAL_MIN        -250.0f
+#define SPEED_INTEGRAL_MAX        300.0f
+#define SPEED_INTEGRAL_MIN        -200.0f
 #define SPEED_SEP_THRESHOLD       20.0f    /* cm/s, 偏差超过此值禁用积分 */
 
 /* ============================================================================
