@@ -17,37 +17,94 @@
 
 #include "mode_common.h"
 #include "../Control/speed_controller.h"
+#include "../Control/robot_params.h"
 #include "../BSP/motor.h"
 #include "../BSP/lcd_st7735s.h"
 #include "../BSP/mpu6050.h"
 #include <math.h>
 
-/* ---- 模式参数 ---- */
+/* ============================================================================
+ *  M1 直线行驶 — 模式参数 (可在线修改)
+ * ============================================================================ */
+
+/** 目标行驶距离 (cm)
+ *  调大: 跑更远; 调小: 跑更近
+ *  推荐范围: 10~500 */
 #define STRAIGHT_TARGET_DIST_CM     200.0f
-#define STRAIGHT_TARGET_SPEED_CM_S  60.0f
+
+/** 目标巡航速度 (cm/s) — 匀速段的速度
+ *  调大: 跑更快(可能打滑或跑偏); 调小: 更稳定(可能被 TIMEOUT 终止)
+ *  注意: JGB37-520 在 12V 供电下实测最高约 80cm/s
+ *  推荐范围: 20~80 */
+#define STRAIGHT_TARGET_SPEED_CM_S  70.0f
+
+/** 最大允许运行时间 (秒) — 超时强制停止
+ *  根据距离÷速度估算: 200cm÷70cm/s≈3s, 留余量设15s
+ *  推荐范围: 5~60 */
 #define STRAIGHT_TIMEOUT_S          15.0f
-#define STRAIGHT_STALL_MS           500
 
-/* ---- PWM 线性模型: BASE_PWM = PWM_OFFSET + PWM_SLOPE × 速度(cm/s) ---- */
-/* ⚠️ JGB37-520 待标定: 以下值为 MG310 旧值, 需实测更新 */
-#define PWM_OFFSET                  120     /* 静摩擦补偿 */
-#define PWM_SLOPE                   9.1f    /* 每 cm/s 需要的 PWM */
+/** 堵转检测超时 (ms) — 编码器无脉冲超过此时判定堵转
+ *  低速时编码器脉冲稀疏(可能几个周期才有一个),超时不能太短
+ *  调大: 更容忍低速/坡道; 调小: 更早发现真堵转
+ *  推荐范围: 500~2000 */
+#define STRAIGHT_STALL_MS           1000
 
-/* ---- 编码器航向纠正参数 ---- */
-#define TRACK_WIDTH_MM              220.0f
+/* ---- MPU6050 航向锁定参数 (主导航向纠正) ---- */
+
+/** 航向 P 增益 — Yaw 偏差(度)→差速修正(cm/s)
+ *  MPU6050 DMP 输出绝对航向角, 不会像编码器那样累积漂移,
+ *  用较高的 P 值实现快速纠正
+ *  调大: 纠正更快更猛(可能震荡); 调小: 纠正更柔(可能跑偏)
+ *  推荐范围: 2.0~6.0 */
+#define YAW_HEADING_KP              3.0f
+
+/** 航向修正死区 (度) — Yaw 偏差小于此值不纠正
+ *  调大: 减少小幅度抖动纠正; 调小: 更精确的直线
+ *  推荐范围: 0.5~3.0 */
+#define YAW_DEADZONE_DEG            1.0f
+
+/** 航向修正最大输出 (cm/s) — 单轮速度差上限
+ *  防止极端偏航时过度纠正导致甩尾
+ *  调大: 允许更大纠正; 调小: 更保守
+ *  推荐范围: 5~20 */
+#define YAW_MAX_CORRECTION          10.0f
+
+/** 航向融合权重 — MPU6050 修正量的权重 (0~1)
+ *  0.7 = 70% 靠陀螺仪航向, 30% 靠编码器角速率
+ *  调大: 更依赖陀螺仪(长途直线更好,但受 Yaw 漂移影响)
+ *  调小: 更依赖编码器(短途更好,但受轮子打滑影响) */
+#define YAW_BLEND_WEIGHT            0.7f
+
+/* ---- 编码器航向纠正参数 (二级辅助, MPU6050 为主导) ---- */
+
+/** 编码器角速率 P 增益 — 角速率(deg/s)→差速纠正量(cm/s)
+ *  编码器测的是实际轮速差, 没有积分漂移, 用较小的 P 值即可
+ *  调大: 纠正更猛(可能震荡); 调小: 纠正更柔(可能跑偏)
+ *  推荐范围: 0.1~0.5 */
 #define ENC_HEADING_KP              0.2f
-#define ENC_HEADING_DEADZONE_DEG_S  3.0f    /* 高速段死区 */
-#define ENC_HEADING_DEADZONE_LOW    8.0f    /* 低速段死区 (低速编码器噪声大) */
-#define ENC_HEADING_MAX_CORRECTION  8.0f    /* 最大纠正量 cm/s (降低, 防低速振荡) */
 
-/* ---- 左右轮动力平衡 (右轮偏弱, 需增强) ---- */
-#define PWM_BALANCE_L_MINUS_R       0      /* 不用固定偏移, 靠系数补偿 */
-#define PWM_RIGHT_FACTOR            1.01f  /* >1.0=增强右轮 (右轮弱→需补偿) */
+/** 编码器航向纠正死区 — 高速段 (目标速度 ≥25cm/s)
+ *  角速率小于此值不纠正, 防止小噪声引起抖动
+ *  调大: 更不敏感; 调小: 更敏感
+ *  推荐范围: 2~8 */
+#define ENC_HEADING_DEADZONE_DEG_S  3.0f
 
-/* ---- 终点减速: d_brake = v²/(2a), 剩余<刹车距→线性降速 ---- */
-#define DECEL_CM_S2                 25.0f
-#define MIN_SPEED_END_CM_S          18.0f   /* 最低末速度 (提高, 避免低速编码器噪声) */
-#define HARD_BRAKE_DIST_MM          30.0f   /* 到达此距离直接刹停, 不做爬行 */
+/** 编码器航向纠正死区 — 低速段 (目标速度 <25cm/s)
+ *  低速时编码器 10ms 窗口只有 1-2 个脉冲, 测速噪声大
+ *  所以死区比高速段更大, 防止噪声触发错误纠正
+ *  调大: 更抑制低速噪声; 调小: 低速也能纠正 */
+#define ENC_HEADING_DEADZONE_LOW    8.0f
+
+/** 编码器航向纠正最大输出 (cm/s) — 单轮速度差上限
+ *  调大: 允许更大的纠正力度; 调小: 纠正更保守
+ *  推荐范围: 5~20 */
+#define ENC_HEADING_MAX_CORRECTION  8.0f
+
+/* ---- 左右轮动力平衡 (右轮偏弱, 靠系数补偿而非固定偏移) ---- */
+
+/** 左轮固定 PWM 偏置 — 正值=减左轮, 负值=减右轮
+ *  设为 0, 靠 ROBOT_PWM_RIGHT_FACTOR 做比例补偿 */
+#define PWM_BALANCE_L_MINUS_R       0
 
 static DualSpeedController g_speed_ctrl;
 static float    g_elapsed_s;
@@ -56,14 +113,16 @@ static uint32_t g_last_encoder_ms;
 static uint8_t  g_done_flag;
 static uint8_t  g_stop_reason;
 static float    g_enc_ang_vel;
+static float    g_yaw_ref;     /* MPU6050 航向锁定参考值 (启动瞬间的 Yaw) */
 
 static void init(void)
 {
     char buf[32];
 
-    /* BASE_PWM = OFFSET + SLOPE × 速度, 每个速度自动匹配 */
-    int16_t dyn_pwm = (int16_t)(PWM_OFFSET
-        + PWM_SLOPE * STRAIGHT_TARGET_SPEED_CM_S);
+    /* BASE_PWM = OFFSET + SLOPE × 速度, 每个速度动态匹配
+     * (使用 robot_params.h 中的统一参数) */
+    int16_t dyn_pwm = (int16_t)(ROBOT_PWM_OFFSET
+        + ROBOT_PWM_SLOPE * STRAIGHT_TARGET_SPEED_CM_S);
     Speed_Init(&g_speed_ctrl, dyn_pwm);
     Speed_SetTarget(&g_speed_ctrl, STRAIGHT_TARGET_SPEED_CM_S);
     Speed_ResetDistance(&g_speed_ctrl);
@@ -74,18 +133,24 @@ static void init(void)
     g_done_flag          = 0;
     g_enc_ang_vel        = 0.0f;
 
-    /* 关闭 MPU6050 中断 — 编码器航向纠正不需要陀螺仪,
-     * 消除 I2C 竞争 → 编码器脉冲不丢失 */
-    DL_GPIO_clearInterruptStatus(GPIOA, MPU6050_INT_PIN_PIN);
-    DL_GPIO_disableInterrupt(GPIOA, MPU6050_INT_PIN_PIN);
+    /* 锁定当前航向 — 整个直行过程中以此刻的 Yaw 为参考方向
+     * MPU6050 DMP 的 Yaw 是相对于上电时刻的绝对角度,
+     * 这里记录的是启动瞬间的绝对航向, 后续用偏差做纠正 */
+    g_yaw_ref = g_yaw;
+
+    /* ⚠️ M1 不再关闭 MPU6050 中断!
+     *   之前关闭是因为担心 Read_DMP() 的 I2C 通信阻塞编码器中断,
+     *   但现在 GROUP1_IRQHandler 中编码器处理(脉冲+1+清标志)优先于 Read_DMP(),
+     *   编码器中断窗口 < 0.5μs, I2C 竞争的影响可忽略。
+     *   保持 MPU6050 开启以便使用航向锁定功能。 */
 
     LCD_Clear(WHITE);
-    LCD_ShowString(0, 0, "M1:STRAIGHT   [▶]", BLACK, WHITE);
+    LCD_ShowString(0, 0, "M1:STRAIGHT   [■]", BLACK, WHITE);
     snprintf(buf, 32, "Tgt: %dcm %dcm/s ",
         (int)STRAIGHT_TARGET_DIST_CM, (int)STRAIGHT_TARGET_SPEED_CM_S);
     LCD_ShowString(0, 16, buf, BLACK, WHITE);
     LCD_ShowString(0, 112, "[SHORT]=STOP     ", BLACK, WHITE);
-    LCD_ShowString(0, 144, "ENC HDG (NO MPU) ", GRAY, WHITE);
+    LCD_ShowString(0, 144, "MPU+YAW LOCK ON  ", GRAY, WHITE);
 }
 
 static void update(float dt)
@@ -118,7 +183,8 @@ static void update(float dt)
     float vL = (float)Speed_GetLeftSpeed_x10(&g_speed_ctrl) / 10.0f;
     float vR = (float)Speed_GetRightSpeed_x10(&g_speed_ctrl) / 10.0f;
     float v_diff_mm_s = (vR - vL) * 10.0f;
-    float ang_vel_deg_s = v_diff_mm_s / TRACK_WIDTH_MM * 57.29578f;
+    /* 角速率 = 速度差 / 轮距, 乘以 180/π ≈ 57.3 转为 deg/s */
+    float ang_vel_deg_s = v_diff_mm_s / ROBOT_TRACK_WIDTH_MM * 57.29578f;
 
     /* 动态死区: 低速段放宽, 避免噪声触发错误纠正 */
     float deadzone = (base_speed < 25.0f)
@@ -135,40 +201,76 @@ static void update(float dt)
 
     g_enc_ang_vel = ang_vel_deg_s;
 
+    /* ---- 3. MPU6050 航向修正 (主导) ----
+     * 原理: 计算当前 Yaw 与锁定参考的偏差, P 控制器输出差速修正量。
+     * 陀螺仪输出绝对航向角, 不会像编码器积分那样漂移,
+     * 适合做长距离直线的"宏观"方向保持。
+     *
+     * 偏差归一化: 处理 ±180° 环绕 (例如 +179°→-179° 的跳变) */
+    float yaw_error = g_yaw - g_yaw_ref;
+    while (yaw_error >  180.0f) yaw_error -= 360.0f;
+    while (yaw_error < -180.0f) yaw_error += 360.0f;
+
+    float yaw_correction;
+    if (fabsf(yaw_error) < YAW_DEADZONE_DEG) {
+        yaw_correction = 0.0f;  /* 死区内不纠正, 避免小抖动 */
+    } else {
+        yaw_correction = YAW_HEADING_KP * yaw_error;
+    }
+    /* 限幅: 防止极端偏航时过度纠正 */
+    if (yaw_correction >  YAW_MAX_CORRECTION) yaw_correction =  YAW_MAX_CORRECTION;
+    if (yaw_correction < -YAW_MAX_CORRECTION) yaw_correction = -YAW_MAX_CORRECTION;
+
+    /* ---- 融合: MPU6050 航向(宏观) + 编码器角速率(微观) ----
+     * YAW_BLEND_WEIGHT 控制 MPU6050 的权重:
+     *   = 0.7: 70% MPU + 30% 编码器 → 长途直线好, 短时打滑有编码器兜底
+     *   = 1.0: 纯 MPU6050 → 依赖陀螺仪精度
+     *   = 0.0: 纯编码器 → 无漂移但响应慢 */
+    float blended_correction = YAW_BLEND_WEIGHT * yaw_correction
+                             + (1.0f - YAW_BLEND_WEIGHT) * correction;
+    correction = blended_correction;
+
     /* ---- 终点减速: 接近目标时线性降速 ----
-     * 刹车距 d = v²/(2a). 剩余 < d 时速度 = 目标 × (剩余/d) */
+     * 刹车距 d = v²/(2a). 剩余 < d 时速度 = 目标 × (剩余/d)
+     * 这是梯形速度曲线的"减速段"实现 */
     int32_t dist_mm = Speed_GetAverageDistance(&g_speed_ctrl);
     int32_t remaining_mm = g_target_distance_mm - dist_mm;
     float braking_dist_cm = (base_speed * base_speed)
-                          / (2.0f * DECEL_CM_S2);
+                          / (2.0f * ROBOT_DECEL_CM_S2);
     float braking_dist_mm = braking_dist_cm * 10.0f;
 
-    /* 硬刹车: 剩余不足 3cm → 直接刹停, 避免低速爬行跑偏 */
-    if (remaining_mm > 0 && remaining_mm < HARD_BRAKE_DIST_MM) {
+    /* 硬刹车: 剩余距离不足 ROBOT_HARD_BRAKE_DIST_MM → 直接刹停
+     * 避免低速爬行阶段编码器噪声导致跑偏, 提高停止精度 */
+    if (remaining_mm > 0 && remaining_mm < ROBOT_HARD_BRAKE_DIST_MM) {
         Motor_Stop();
         g_done_flag = 1;
-        g_stop_reason = 0;
+        g_stop_reason = 0;  /* 正常完成 (不再触发 STALL) */
         return;
     }
 
     if (remaining_mm > 0 && (float)remaining_mm < braking_dist_mm) {
+        /* 线性降速: 速度与剩余距离成正比
+         * 越接近终点速度越低, 保证平缓停车 */
         float ratio = (float)remaining_mm / braking_dist_mm;
         base_speed = base_speed * ratio;
-        if (base_speed < MIN_SPEED_END_CM_S)
-            base_speed = MIN_SPEED_END_CM_S;
+        if (base_speed < ROBOT_MIN_END_SPEED_CM_S)
+            base_speed = ROBOT_MIN_END_SPEED_CM_S;
     }
 
-    /* BASE_PWM: 右轮系数补偿 (右轮弱→1.02增强) */
-    int16_t cur_pwm = (int16_t)(PWM_OFFSET + PWM_SLOPE * base_speed);
+    /* BASE_PWM: 右轮系数补偿 (右轮弱→ROBOT_PWM_RIGHT_FACTOR增强)
+     * 使用 robot_params.h 中的统一参数 */
+    int16_t cur_pwm = (int16_t)(ROBOT_PWM_OFFSET + ROBOT_PWM_SLOPE * base_speed);
     g_speed_ctrl.left.base_pwm  = cur_pwm - PWM_BALANCE_L_MINUS_R;
-    g_speed_ctrl.right.base_pwm = (int16_t)(cur_pwm * PWM_RIGHT_FACTOR);
+    g_speed_ctrl.right.base_pwm = (int16_t)(cur_pwm * ROBOT_PWM_RIGHT_FACTOR);
 
     float left_target  = base_speed + correction;
     float right_target = base_speed - correction;
+    /* 最小速度保护: 低于 5cm/s 编码器可能测不准, 保持最低速
+     * 最大速度: 不超过目标速度 (STRAIGHT_TARGET_SPEED_CM_S) */
     if (left_target  < 5.0f)  left_target  = 5.0f;
     if (right_target < 5.0f)  right_target = 5.0f;
-    if (left_target  > 50.0f) left_target  = 50.0f;
-    if (right_target > 50.0f) right_target = 50.0f;
+    if (left_target  > STRAIGHT_TARGET_SPEED_CM_S) left_target  = STRAIGHT_TARGET_SPEED_CM_S;
+    if (right_target > STRAIGHT_TARGET_SPEED_CM_S) right_target = STRAIGHT_TARGET_SPEED_CM_S;
 
     Speed_SetDifferential(&g_speed_ctrl, left_target, right_target);
 
@@ -210,6 +312,11 @@ static void update(float dt)
 
 static uint8_t is_done(void)
 {
+    /* ⚠️ 关键: 如果 update() 中已通过硬刹车设置了 g_done_flag,
+     *   说明已正常到达终点, 直接返回 1, 不要再走 STALL/TIMEOUT 判断。
+     *   否则硬刹车后编码器停止 → 500ms 后 STALL 误触发 (g_stop_reason=2) */
+    if (g_done_flag) return 1;
+
     int32_t dist_mm = Speed_GetAverageDistance(&g_speed_ctrl);
 
     if (dist_mm >= g_target_distance_mm)   { g_stop_reason = 0; return 1; }
@@ -230,8 +337,7 @@ static void stop(void)
     g_pwm_left  = 0;
     g_pwm_right = 0;
 
-    /* 恢复 MPU6050 中断 */
-    DL_GPIO_enableInterrupt(GPIOA, MPU6050_INT_PIN_PIN);
+    /* MPU6050 中断不再需要恢复 — init() 中从未关闭 */
 
     dist_mm = Speed_GetAverageDistance(&g_speed_ctrl);
     snprintf(buf, 32, "Dist: %3d/%3d cm  ",

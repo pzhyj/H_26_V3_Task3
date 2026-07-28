@@ -15,6 +15,7 @@
 #include "../Control/speed_controller.h"
 #include "../Control/steer_controller.h"
 #include "../Control/heading_controller.h"
+#include "../Control/robot_params.h"
 #include "../BSP/motor.h"
 #include "../BSP/lcd_st7735s.h"
 #include "../BSP/grayscale.h"
@@ -22,17 +23,10 @@
 #include <math.h>
 
 /* ---- 速度参数 ---- */
-#define TRACE_FAST_SPEED_CM_S     30.0f   /* 直道速度 */
-#define TRACE_SLOW_SPEED_CM_S     18.0f   /* 弯道减速 */
-#define HOLD_SPEED_CM_S           15.0f   /* 丢线角度环维持时速度 */
-#define TURN_SPEED_CM_S           10.0f   /* 转弯搜索速度 (慢速防冲过头) */
-
-/* ---- PWM 线性模型 ---- */
-#define PWM_OFFSET                 120
-#define PWM_SLOPE                  9.1f
-
-/* ---- 直角弯参数 ---- */
-#define TRACK_WIDTH_MM             220.0f
+#define TRACE_FAST_SPEED_CM_S     35.0f   /* 直道速度 */
+#define TRACE_SLOW_SPEED_CM_S     22.0f   /* 弯道减速 */
+#define HOLD_SPEED_CM_S           18.0f   /* 丢线角度环维持时速度 */
+#define TURN_SPEED_CM_S           12.0f   /* 转弯搜索速度 (慢速防冲过头) */
 #define SHORT_LOST_MS              60      /* 短丢线→忽略噪声 */
 #define LONG_LOST_MS               200     /* 长丢线→判定直角弯, 触发陀螺仪转弯 */
 #define TURN_TARGET_DEG            87.0f   /* 目标转角 (略<90°, 留余量给灰度捕捉) */
@@ -64,8 +58,8 @@ static void init(void)
 {
     char buf[32];
 
-    int16_t dyn_pwm = (int16_t)(PWM_OFFSET
-        + PWM_SLOPE * TRACE_FAST_SPEED_CM_S);
+    int16_t dyn_pwm = (int16_t)(ROBOT_PWM_OFFSET
+        + ROBOT_PWM_SLOPE * TRACE_FAST_SPEED_CM_S);
     Speed_Init(&g_speed_ctrl, dyn_pwm);
     Speed_SetTarget(&g_speed_ctrl, TRACE_FAST_SPEED_CM_S);
     Speed_ResetDistance(&g_speed_ctrl);
@@ -109,7 +103,7 @@ static void update(float dt)
     /* 编码器角速率: ω = (vR-vL)/轮距 [deg/s] */
     float vL = (float)Speed_GetLeftSpeed_x10(&g_speed_ctrl) / 10.0f;
     float vR = (float)Speed_GetRightSpeed_x10(&g_speed_ctrl) / 10.0f;
-    float ang_vel = (vR - vL) * 10.0f / TRACK_WIDTH_MM * 57.29578f;
+    float ang_vel = (vR - vL) * 10.0f / ROBOT_TRACK_WIDTH_MM * 57.29578f;
 
     /* ---- 丢线计时 (所有状态共享) ---- */
     uint32_t lost_duration = 0;
@@ -140,8 +134,8 @@ static void update(float dt)
             (target_speed - g_current_target_speed) * 0.15f;  /* EMA 平滑 */
 
         /* 动态 BASE_PWM */
-        int16_t cur_pwm = (int16_t)(PWM_OFFSET
-            + PWM_SLOPE * g_current_target_speed);
+        int16_t cur_pwm = (int16_t)(ROBOT_PWM_OFFSET
+            + ROBOT_PWM_SLOPE * g_current_target_speed);
         g_speed_ctrl.left.base_pwm  = cur_pwm;
         g_speed_ctrl.right.base_pwm = cur_pwm;
 
@@ -182,7 +176,7 @@ static void update(float dt)
      * ================================================================ */
     case STATE_HOLD: {
         float hold_speed = HOLD_SPEED_CM_S;
-        int16_t cur_pwm = (int16_t)(PWM_OFFSET + PWM_SLOPE * hold_speed);
+        int16_t cur_pwm = (int16_t)(ROBOT_PWM_OFFSET + ROBOT_PWM_SLOPE * hold_speed);
         g_speed_ctrl.left.base_pwm  = cur_pwm;
         g_speed_ctrl.right.base_pwm = cur_pwm;
 
@@ -221,7 +215,7 @@ static void update(float dt)
         /* 转弯: 一轮正转、一轮反转 = 原地 pivot
          * 右转: 左轮正、右轮负; 左转: 左轮负、右轮正 */
         float turn_spd = TURN_SPEED_CM_S;
-        int16_t cur_pwm = (int16_t)(PWM_OFFSET + PWM_SLOPE * turn_spd);
+        int16_t cur_pwm = (int16_t)(ROBOT_PWM_OFFSET + ROBOT_PWM_SLOPE * turn_spd);
         g_speed_ctrl.left.base_pwm  = cur_pwm;
         g_speed_ctrl.right.base_pwm = cur_pwm;
 

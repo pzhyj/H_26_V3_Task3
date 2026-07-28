@@ -24,6 +24,7 @@
 #include <stdint.h>
 #include "speed_controller.h"
 #include "heading_controller.h"
+#include "robot_params.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -33,37 +34,24 @@ extern "C" {
  *  参数常量
  * ============================================================================ */
 
-/** 转弯完成判定: 角度误差容限 (度) */
-#define MOTION_TURN_TOLERANCE_DEG   2.0f
+/** 转弯完成判定: 角度误差容限 (度) — 放宽以减少过冲判定 */
+#define MOTION_TURN_TOLERANCE_DEG   3.0f
 
-/** 转弯完成判定: 连续稳定帧数 */
-#define MOTION_TURN_STABLE_FRAMES   10
+/** 转弯完成判定: 连续稳定帧数 — 减少以加快完成 */
+#define MOTION_TURN_STABLE_FRAMES   8
 
-/** 默认减速度 (cm/s²) */
-#define MOTION_DECEL_CM_S2          25.0f
+/** 以下参数从 robot_params.h 映射, 保持 MOTION_* 命名兼容 */
+#define MOTION_DECEL_CM_S2          ROBOT_DECEL_CM_S2
+#define MOTION_MIN_END_SPEED_CM_S   ROBOT_MIN_END_SPEED_CM_S
+#define MOTION_HARD_BRAKE_DIST_MM   ROBOT_HARD_BRAKE_DIST_MM
+#define MOTION_PWM_OFFSET           ROBOT_PWM_OFFSET
+#define MOTION_PWM_SLOPE            ROBOT_PWM_SLOPE
+#define MOTION_PWM_RIGHT_FACTOR     ROBOT_PWM_RIGHT_FACTOR
+#define MOTION_TRACK_WIDTH_MM       ROBOT_TRACK_WIDTH_MM
+#define MOTION_PWM_MAX              ROBOT_PWM_MAX
 
-/** 最小末速度 (cm/s), 太低会低速跑偏 (JGB37-520: 提高) */
-#define MOTION_MIN_END_SPEED_CM_S   18.0f
-
-/** 硬刹车距离 (mm): 剩余不足此值直接刹停 */
-#define MOTION_HARD_BRAKE_DIST_MM   30.0f
-
-/** PWM 线性模型: BASE_PWM = OFFSET + SLOPE × speed(cm/s) */
-/* ⚠️ JGB37-520 待标定 */
-#define MOTION_PWM_OFFSET           120
-#define MOTION_PWM_SLOPE            9.1f
-
-/** 右轮PWM系数: >1.0=增强右轮 (右轮弱→1.01增强1%) */
-#define MOTION_PWM_RIGHT_FACTOR     1.01f
-
-/** 默认转弯速度 (cm/s) */
-#define MOTION_DEFAULT_TURN_SPEED   10.0f
-
-/** 轮距 (mm), 用于里程计和圆弧计算 */
-#define MOTION_TRACK_WIDTH_MM       220.0f
-
-/** 最大 PWM 值 */
-#define MOTION_PWM_MAX              999
+/** 默认转弯速度 (cm/s) — 提升以提高流畅性 */
+#define MOTION_DEFAULT_TURN_SPEED   15.0f
 
 /* ============================================================================
  *  运动指令枚举
