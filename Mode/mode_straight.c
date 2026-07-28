@@ -24,7 +24,7 @@
 
 /* ---- 模式参数 ---- */
 #define STRAIGHT_TARGET_DIST_CM     200.0f
-#define STRAIGHT_TARGET_SPEED_CM_S  60.0f
+#define STRAIGHT_TARGET_SPEED_CM_S  80.0f
 #define STRAIGHT_TIMEOUT_S          15.0f
 #define STRAIGHT_STALL_MS           500
 
@@ -41,8 +41,8 @@
 #define ENC_HEADING_MAX_CORRECTION  8.0f    /* 最大纠正量 cm/s (降低, 防低速振荡) */
 
 /* ---- 左右轮动力平衡 ---- */
-#define PWM_BALANCE_L_MINUS_R       -15     /* 负值=减右轮PWM, 补偿右偏 (JGB37-520右轮偏强) */
-#define PWM_RIGHT_FACTOR            0.93f   /* 右轮PWM系数: <1.0=减弱右轮 */
+#define PWM_BALANCE_L_MINUS_R       0      /* 如左轮偏强→正值减左轮; 先用0, 靠右轮系数补偿 */
+#define PWM_RIGHT_FACTOR            1.07f  /* 右轮PWM系数: >1.0=增强右轮 (右轮弱→需补偿→车右偏) */
 
 /* ---- 终点减速: d_brake = v²/(2a), 剩余<刹车距→线性降速 ---- */
 #define DECEL_CM_S2                 25.0f
@@ -158,9 +158,9 @@ static void update(float dt)
             base_speed = MIN_SPEED_END_CM_S;
     }
 
-    /* BASE_PWM: 左轮用平衡偏移, 右轮用系数补偿
-     * PWM_BALANCE_L_MINUS_R<0 → 减右轮, 补偿JGB37-520右轮偏强
-     * PWM_RIGHT_FACTOR=0.93 → 右轮BASE_PWM打93折 */
+    /* BASE_PWM: 右轮用系数补偿 (右轮弱→需增强→车才不会右偏)
+     * PWM_RIGHT_FACTOR>1.0 → 增强右轮
+     * 如车左偏则反之: PWM_RIGHT_FACTOR<1.0 → 减弱右轮 */
     int16_t cur_pwm = (int16_t)(PWM_OFFSET + PWM_SLOPE * base_speed);
     g_speed_ctrl.left.base_pwm  = cur_pwm - PWM_BALANCE_L_MINUS_R;
     g_speed_ctrl.right.base_pwm = (int16_t)(cur_pwm * PWM_RIGHT_FACTOR);
