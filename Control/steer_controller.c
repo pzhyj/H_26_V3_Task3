@@ -51,9 +51,9 @@ float Steer_Compute(SteerController *st,
 
     /* 线位置 PID 计算
      * setpoint = 0 (目标线在正中)
-     * current_value = line_position (正值=偏右, 负值=偏左)
+     * 取反: position>0(线偏右) → error>0 → 输出>0 → 左轮加速 → 车右转回线
      */
-    st->differential = PID_Compute(&st->pid, (float)line_position, dt);
+    st->differential = PID_Compute(&st->pid, -(float)line_position, dt);
 
     return st->differential;
 }

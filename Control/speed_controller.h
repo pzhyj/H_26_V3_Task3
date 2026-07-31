@@ -43,7 +43,7 @@ extern "C" {
  *  速度 PID 默认参数
  * ============================================================================ */
 
-#define SPEED_KP                  16.0f   /* 增大以快速匹配目标速度 */
+#define SPEED_KP                  14.0f   /* 快速匹配目标速度 */
 #define SPEED_KI                  1.0f    /* 降半 (原2.0), 减少低速段积分累积 */
 #define SPEED_KD                  0.0f
 #define SPEED_DEADBAND            0.5f    /* cm/s */

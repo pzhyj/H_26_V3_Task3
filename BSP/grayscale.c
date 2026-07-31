@@ -24,8 +24,8 @@ static uint16_t _ReadOUT(void)
 
 /* ---- 线位置加权表: 8 通道对称权值 ---- */
 static const int8_t gPositionWeights[GRAYSCALE_CHANNELS] = {
-    -8, -5, -2, -1,    /* 左 4 通道 */
-    +1, +2, +5, +8     /* 右 4 通道 */
+    -6, -4, -2, -1,    /* 左 4 通道 */
+    +1, +2, +4, +6     /* 右 4 通道 */
 };
 
 /* ---- 滤波窗口 ---- */

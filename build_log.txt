@@ -1,0 +1,99 @@
+*** Using Compiler 'V6.21', folder: 'D:\Keil5\ARM\ARMCLANG\Bin'
+Rebuild target 'empty_LP_MSPM0G3507_nortos_keil'
+compiling heading_controller.c...
+compiling steer_controller.c...
+compiling main.c...
+compiling delay.c...
+assembling startup_mspm0g350x_uvision.s...
+compiling motor.c...
+compiling key.c...
+compiling encoder.c...
+compiling ti_msp_dl_config.c...
+compiling speed_controller.c...
+compiling i2c.c...
+compiling grayscale.c...
+compiling mpu6050.c...
+compiling inv_mpu_dmp_motion_driver.c...
+compiling mode_common.c...
+compiling pid.c...
+../Control/motion_controller.c(6): warning: In file included from...../Control/motion_controller.h(27): warning: In file included from...../Control/robot_params.h(226): warning: 'SPEED_KP' macro redefined [-Wmacro-redefined]
+  226 | #define SPEED_KP                    16.0f
+      |         ^
+../Control/speed_controller.h(46): note: previous definition is here
+   46 | #define SPEED_KP                  14.0f   /* 快速匹配目标速度 */
+      |         ^
+1 warning generated.
+compiling motion_controller.c...
+compiling lcd_st7735s.c...
+compiling mode_idle.c...
+compiling mode_manager.c...
+compiling inv_mpu.c...
+../Mode/mode_line_track.c(42): warning: In file included from...../Mode/../Control/robot_params.h(198): warning: 'STEER_KP' macro redefined [-Wmacro-redefined]
+  198 | #define STEER_KP                    2.5f
+      |         ^
+../Mode/../Control/steer_controller.h(35): note: previous definition is here
+   35 | #define STEER_KP                  1.6f
+      |         ^
+../Mode/mode_line_track.c(42): warning: In file included from...../Mode/../Control/robot_params.h(203): warning: 'STEER_KI' macro redefined [-Wmacro-redefined]
+  203 | #define STEER_KI                    0.05f
+      |         ^
+../Mode/../Control/steer_controller.h(40): note: previous definition is here
+   40 | #define STEER_KI                  0.004f
+      |         ^
+../Mode/mode_line_track.c(42): warning: In file included from...../Mode/../Control/robot_params.h(208): warning: 'STEER_KD' macro redefined [-Wmacro-redefined]
+  208 | #define STEER_KD                    0.4f
+      |         ^
+../Mode/../Control/steer_controller.h(46): note: previous definition is here
+   46 | #define STEER_KD                  0.2f
+      |         ^
+../Mode/mode_line_track.c(42): warning: In file included from...../Mode/../Control/robot_params.h(212): warning: 'STEER_DEADBAND' macro redefined [-Wmacro-redefined]
+  212 | #define STEER_DEADBAND              2.0f
+      |         ^
+../Mode/../Control/steer_controller.h(50): note: previous definition is here
+   50 | #define STEER_DEADBAND            3.0f
+      |         ^
+../Mode/mode_line_track.c(42): warning: In file included from...../Mode/../Control/robot_params.h(215): warning: 'STEER_OUTPUT_MAX' macro redefined [-Wmacro-redefined]
+  215 | #define STEER_OUTPUT_MAX            350.0f
+      |         ^
+../Mode/../Control/steer_controller.h(54): note: previous definition is here
+   54 | #define STEER_OUTPUT_MAX          180.0f
+      |         ^
+../Mode/mode_line_track.c(42): warning: In file included from...../Mode/../Control/robot_params.h(218): warning: 'STEER_SEP_THRESHOLD' macro redefined [-Wmacro-redefined]
+  218 | #define STEER_SEP_THRESHOLD         20.0f
+      |         ^
+../Mode/../Control/steer_controller.h(63): note: previous definition is here
+   63 | #define STEER_SEP_THRESHOLD       25.0f
+      |         ^
+../Mode/mode_line_track.c(42): warning: In file included from...../Mode/../Control/robot_params.h(221): warning: 'STEER_INTEGRAL_MAX' macro redefined [-Wmacro-redefined]
+  221 | #define STEER_INTEGRAL_MAX          150.0f
+      |         ^
+../Mode/../Control/steer_controller.h(58): note: previous definition is here
+   58 | #define STEER_INTEGRAL_MAX        60.0f
+      |         ^
+../Mode/mode_line_track.c(42): warning: In file included from...../Mode/../Control/robot_params.h(226): warning: 'SPEED_KP' macro redefined [-Wmacro-redefined]
+  226 | #define SPEED_KP                    16.0f
+      |         ^
+../Mode/../Control/speed_controller.h(46): note: previous definition is here
+   46 | #define SPEED_KP                  14.0f   /* 快速匹配目标速度 */
+      |         ^
+../Mode/mode_line_track.c(84): warning: '/*' within block comment [-Wcomment]
+   84 | /**
+      | ^
+../Mode/mode_line_track.c(183): warning: data argument not used by format string [-Wformat-extra-args]
+  183 |     snprintf(buf, 32, "Track: 614cm oval", (int)TASK2_SPEED_CM_S);
+      |                       ~~~~~~~~~~~~~~~~~~~  ^
+10 warnings generated.
+compiling mode_line_track.c...
+../Mode/mode_straight.c(20): warning: In file included from...../Mode/../Control/robot_params.h(226): warning: 'SPEED_KP' macro redefined [-Wmacro-redefined]
+  226 | #define SPEED_KP                    16.0f
+      |         ^
+../Mode/../Control/speed_controller.h(46): note: previous definition is here
+   46 | #define SPEED_KP                  14.0f   /* 快速匹配目标速度 */
+      |         ^
+1 warning generated.
+compiling mode_straight.c...
+linking...
+Program Size: Code=43540 RO-data=5880 RW-data=72 ZI-data=2992  
+FromELF: creating hex file...
+".\Objects\empty_LP_MSPM0G3507_nortos_keil.axf" - 0 Error(s), 12 Warning(s).
+Build Time Elapsed:  00:00:02

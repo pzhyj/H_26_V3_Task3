@@ -21,16 +21,9 @@
  *     内环: 速度 (编码器)
  *
  * 【驾驶模式】
- *   M0: 待机调试 — 传感器 + 电机状态显示
+ *   M0: 待机仪表盘 — 全传感器数据展示
  *   M1: 直线行驶 — 速度PID + 编码器航向纠正
- *   M2: 灰度巡线 — 灰度PID转向 + 陀螺仪航向PID (丢线切角度环)
- *   M3: 原地转弯 — 90°/180°/360° 往返测试
- *   M4: 正方形 — 100cm×4 边 ×3 圈
- *   M5: 角度记忆 — 锁 Yaw, 推歪自动回正
- *   M6: 位置记忆 — 锁原点, 推走自动回位
- *   M7: 圆弧行驶 — R=50cm, 3 圈, 每圈 LED 亮 3s
- *   M8: 前进后退 — 100cm 往返 ×3
- *   M9: PWM 标定 — 200→700, 线性回归算 OFFSET/SLOPE
+ *   M2: 循线一圈 — H题Task2: 循黑线一圈 + 精确停A点 + 计时(≤20s)
  */
 
 #include "ti_msp_dl_config.h"
@@ -81,9 +74,6 @@ int16_t g_pwm_right = 0;
 /* 按键状态 */
 static KeyState g_key_state;
 uint8_t g_last_key_event = 0;   /* 最近一次按键事件 (调试用) */
-
-/* M7 LED 覆盖标志: 非零时 main 循环跳过 LED 闪烁, 由 M7 控制 */
-extern volatile uint8_t g_led_override;
 
 /* 主循环计数器 (用于 LED/LCD 分频) */
 static uint32_t g_loop_count = 0;
@@ -244,8 +234,9 @@ static void System_Init(void)
     LCD_Clear(BLACK);
     LCD_ShowString(0, 32, " SMART CAR V1.0 ", WHITE, BLACK);
     LCD_ShowString(0, 56, " MSPM0G3507 80MHz", WHITE, BLACK);
-    LCD_ShowString(0, 80, " 8 Mode | 3x PID ", WHITE, BLACK);
-    LCD_ShowString(0, 112, " Press KEY start ", YELLOW, BLACK);
+    LCD_ShowString(0, 80, " H-Task2: LAP  ", WHITE, BLACK);
+    LCD_ShowString(0, 96, " <=20s | <=2cm ", WHITE, BLACK);
+    LCD_ShowString(0, 120, " Press KEY start ", YELLOW, BLACK);
     delay_ms(1000);
 
     LCD_Clear(WHITE);
@@ -324,11 +315,12 @@ int main(void)
             }
         }
 
-        /* ---- 6. LED 指示 ---- */
+        /* ---- 6. LED 指示 ----
+         * 紧急停车: 常亮
+         * 待机模式: 慢闪 1Hz
+         * 任务运行: 快闪 5Hz */
         g_loop_count++;
-        if (g_led_override) {
-            /* M7 等模式接管 LED 控制, 不做闪烁 */
-        } else if (g_emergency_stop) {
+        if (g_emergency_stop) {
             DL_GPIO_clearPins(LEDB_PORT, LEDB_PIN_22_PIN);   /* 常亮 */
         } else if (g_current_mode == MODE_IDLE) {
             /* 待机慢闪 1Hz */

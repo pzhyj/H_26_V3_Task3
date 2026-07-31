@@ -72,8 +72,12 @@ float PID_Compute(PID_Controller *pid, float current_value, float dt)
 
     /* 死区检查 */
     if (fabsf(error) < pid->cfg.deadband) {
-        /* 小偏差不调节, 输出保持不变 */
-        return pid->output;
+        /* 死区内输出归零, 但必须更新 prev_error!
+         * 否则出死区时 D 项把多帧累积的变化当单帧处理, 产生巨大脉冲 */
+        pid->prev_error = error;
+        pid->integral   = 0.0f;
+        pid->output     = 0.0f;
+        return 0.0f;
     }
 
     /* 积分分离: 大偏差时禁用积分 */

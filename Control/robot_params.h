@@ -12,6 +12,9 @@
  *   §2 底盘物理参数 — 轮径、轮距、编码器参数
  *   §3 减速默认值   — 各模式通用的减速度、末速度、刹车距
  *   §4 右轮补偿     — 硬件动力不平衡修正系数
+ *   §5 循线PID默认值 — 转向PID + 速度PID
+ *   §6 赛道分段参数 — H题Task2 循线一圈轨道
+ *   §7 M2任务参数   — 速度、时间限制
  *
  * 【使用方式】
  *   #include "../Control/robot_params.h"   // 从 Mode/ 目录
@@ -180,6 +183,167 @@ extern "C" {
  *  调小: 更精确到位, 但可能超程
  *  推荐范围: 5~30 */
 #define ROBOT_HARD_BRAKE_DIST_MM    10.0f
+
+/* ============================================================================
+ *  §5 循线 PID 默认值
+ * ============================================================================
+ *
+ * 这些是推荐的初始值，各模式可在 init() 中覆盖。
+ * M2 循线一圈使用这些参数作为起点。
+ */
+
+/** 巡线转向 Kp — 线位置偏差(灰度值) → 差速(mm/s)
+ *  增大: 弯道切得更猛, 但直道会蛇形摆动
+ *  推荐范围: 1.0~4.0 */
+#ifndef STEER_KP
+#define STEER_KP                    2.5f
+#endif
+
+#ifndef STEER_KI
+#define STEER_KI                    0.05f
+#endif
+
+#ifndef STEER_KD
+#define STEER_KD                    0.4f
+#endif
+
+#ifndef STEER_DEADBAND
+#define STEER_DEADBAND              2.0f
+#endif
+
+#ifndef STEER_OUTPUT_MAX
+#define STEER_OUTPUT_MAX            350.0f
+#endif
+
+#ifndef STEER_SEP_THRESHOLD
+#define STEER_SEP_THRESHOLD         20.0f
+#endif
+
+#ifndef STEER_INTEGRAL_MAX
+#define STEER_INTEGRAL_MAX          150.0f
+#endif
+
+/* ---- 速度 PID 默认值 (使用 #ifndef 避免与 speed_controller.h 冲突) ---- */
+
+#ifndef SPEED_KP
+#define SPEED_KP                    16.0f
+#endif
+
+#ifndef SPEED_KI
+#define SPEED_KI                    1.0f
+#endif
+
+#ifndef SPEED_KD
+#define SPEED_KD                    0.0f
+#endif
+
+#ifndef SPEED_DEADBAND
+#define SPEED_DEADBAND              0.5f
+#endif
+
+#ifndef SPEED_OUTPUT_MAX
+#define SPEED_OUTPUT_MAX            550.0f
+#endif
+
+#ifndef SPEED_OUTPUT_MIN
+#define SPEED_OUTPUT_MIN           -300.0f
+#endif
+
+#ifndef SPEED_INTEGRAL_MAX
+#define SPEED_INTEGRAL_MAX          300.0f
+#endif
+
+#ifndef SPEED_INTEGRAL_MIN
+#define SPEED_INTEGRAL_MIN         -200.0f
+#endif
+
+#ifndef SPEED_SEP_THRESHOLD
+#define SPEED_SEP_THRESHOLD         20.0f
+#endif
+
+#ifndef SPEED_EMA_ALPHA
+#define SPEED_EMA_ALPHA             0.4f
+#endif
+
+#ifndef SPEED_PWM_SLEW_LIMIT
+#define SPEED_PWM_SLEW_LIMIT        200
+#endif
+
+/* ============================================================================
+ *  §6 赛道分段参数 (H题 Task2 循线一圈)
+ * ============================================================================
+ *
+ * 【赛道形状 (从A点顺时针)】
+ *   A→B: 直线 150cm
+ *   B→C: 半圆弧(右转) ≈157cm (R=50cm, 弧长=π×50)
+ *   C→D: 直线 150cm
+ *   D→A: 半圆弧(右转) ≈157cm
+ *   总周长: 150+157+150+157 = 614cm
+ *
+ * 【弯道前馈原理】
+ *   纯 PID 循线在弯道会抖动，因为 PID 必须"看到偏差"才纠正，
+ *   存在传感器→计算→执行延迟。弯道曲率已知，可以提前加前馈。
+ *   根据编码器里程计判断当前处于直道还是弯道，
+ *   在弯道段叠加固定差速偏置，PID 只负责微调。
+ *
+ * 【CURVE_STEER_BIAS 推导 (配合弯道降速)】
+ *   弯道目标速度 = TASK2_SPEED × CURVE_SPEED_FACTOR ≈ 35×0.70 = 24.5cm/s
+ *   v=24.5cm/s, R=50cm, ω=v/R=0.49rad/s
+ *   v_left−v_right = ω×track_width = 0.49×22 = 10.8cm/s
+ *   steer_bias = 10.8/0.05 ≈ 216 mm/s (100%补偿)
+ *   200 mm/s = 91%补偿, PID 只负责 9% 微调 → 弯道丝滑不抖
+ */
+
+/** AB 直道结束位置 (cm) */
+#define SEG_AB_STRAIGHT_END_CM      150.0f
+
+/** BC 半圆弧结束位置 (cm) = 150 + π×50 ≈ 307 */
+#define SEG_BC_CURVE_END_CM         307.0f
+
+/** CD 直道结束位置 (cm) = 307 + 150 */
+#define SEG_CD_STRAIGHT_END_CM      457.0f
+
+/** 赛道总周长 (cm) = 150+157+150+157 */
+#define TRACK_TOTAL_LENGTH_CM       614.0f
+
+/** 弯道固定差速偏置 (mm/s) — 正值=右转
+ *  200 = 91% 补偿 (配合弯道降速 25cm/s), PID 微调即可 */
+#define CURVE_STEER_BIAS            200.0f
+
+/** 弯道速度系数 — 弯道目标速度 = TASK2_SPEED × 此值
+ *  0.70: 直道 35cm/s → 弯道 24.5cm/s, 保证稳定过 R=50cm 半圆弧 */
+#define CURVE_SPEED_FACTOR          0.70f
+
+/** 弯道过渡区长度 (cm) — 出入口各 15cm 偏置渐变 */
+#define CURVE_TRANSITION_CM         15.0f
+
+/* ============================================================================
+ *  §7 M2 任务参数 (H题 Task2)
+ * ============================================================================ */
+
+/** M2 巡航速度 (cm/s) — 直道全速
+ *  调大: 更快完成，但弯道可能冲出
+ *  调小: 更稳定，但可能超时(>20s) */
+#define TASK2_SPEED_CM_S            35.0f
+
+/** M2 最大允许时间 (s) — 题设 ≤20s */
+#define TASK2_MAX_TIME_S            20.0f
+
+/** M2 超时保护 (s) — 题设 + 10s 余量 */
+#define TASK2_TIMEOUT_S             30.0f
+
+/** 启停线检测: 灰度全黑通道数阈值
+ *  ≥4 路同时见黑 → 确认十字交叉/启停线 */
+#define STOP_LINE_CHANNEL_THRESHOLD 4
+
+/** 起跑保护距离 (cm) — 行驶超过此距离后才允许检测启停线 */
+#define START_GUARD_DIST_CM         50.0f
+
+/** 停车精度要求 (cm) — 题设 ≤2cm */
+#define TASK2_STOP_TOLERANCE_CM     2.0f
+
+/** 减速触发提前量 (cm) — 检测到启停线后, 距总长还有此距离时开始减速 */
+#define DECEL_TRIGGER_MARGIN_CM     30.0f
 
 #ifdef __cplusplus
 }

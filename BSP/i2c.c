@@ -119,7 +119,7 @@ int mspm0_i2c_write(unsigned char slave_addr,
 
     do {
         unsigned fillcnt;
-        fillcnt = DL_I2C_fillControllerTXFIFO(I2C_0_INST, ptr, cnt);
+        fillcnt = DL_I2C_fillControllerTXFIFO(I2C_0_INST, (uint8_t *)ptr, cnt);
         cnt -= fillcnt;
         ptr += fillcnt;
 
