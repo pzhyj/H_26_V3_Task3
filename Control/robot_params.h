@@ -298,7 +298,7 @@ extern "C" {
 #define SEG_AB_STRAIGHT_END_CM      150.0f
 
 /** BC 半圆弧结束位置 (cm) = 150 + π×50 ≈ 307 */
-#define SEG_BC_CURVE_END_CM         307.0f
+#define SEG_BC_CURVE_END_CM         312.0f
 
 /** CD 直道结束位置 (cm) = 307 + 150 */
 #define SEG_CD_STRAIGHT_END_CM      457.0f
@@ -308,14 +308,14 @@ extern "C" {
 
 /** 弯道固定差速偏置 (mm/s) — 正值=右转
  *  200 = 91% 补偿 (配合弯道降速 25cm/s), PID 微调即可 */
-#define CURVE_STEER_BIAS            200.0f
+#define CURVE_STEER_BIAS            350.0f
 
 /** 弯道速度系数 — 弯道目标速度 = TASK2_SPEED × 此值
- *  0.70: 直道 35cm/s → 弯道 24.5cm/s, 保证稳定过 R=50cm 半圆弧 */
-#define CURVE_SPEED_FACTOR          0.70f
+ *  0.88: 直道 35cm/s → 弯道 30.8cm/s, 保证稳定过 R=50cm 半圆弧 */
+#define CURVE_SPEED_FACTOR          0.88f
 
 /** 弯道过渡区长度 (cm) — 出入口各 15cm 偏置渐变 */
-#define CURVE_TRANSITION_CM         15.0f
+#define CURVE_TRANSITION_CM         20.0f
 
 /* ============================================================================
  *  §7 M2 任务参数 (H题 Task2)
@@ -327,7 +327,7 @@ extern "C" {
 #define TASK2_SPEED_CM_S            35.0f
 
 /** M2 最大允许时间 (s) — 题设 ≤20s */
-#define TASK2_MAX_TIME_S            20.0f
+#define TASK2_MAX_TIME_S            19.0f
 
 /** M2 超时保护 (s) — 题设 + 10s 余量 */
 #define TASK2_TIMEOUT_S             30.0f

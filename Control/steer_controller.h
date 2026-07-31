@@ -32,7 +32,7 @@ extern "C" {
 /** 比例增益 — 决定对线偏差的即时反应力度
  *  调大: 纠偏更快(可能摆动); 调小: 响应慢(可能跑偏)
  *  推荐范围: 0.8~2.0 */
-#define STEER_KP                  1.6f
+#define STEER_KP                  2.0f
 
 /** 积分增益 — 消除长直道稳态偏移, 值必须极小!
  *  调大: 低频振荡(积分饱和); 调小: 稳态有微小偏移
@@ -51,8 +51,8 @@ extern "C" {
 
 /** 最大速度差 (mm/s) — 左右轮速度差上限
  *  推荐范围: 200~400 */
-#define STEER_OUTPUT_MAX          180.0f
-#define STEER_OUTPUT_MIN          -180.0f
+#define STEER_OUTPUT_MAX          350.0f
+#define STEER_OUTPUT_MIN          -350.0f
 
 /** 积分限幅 — 防止积分饱和导致低频振荡 */
 #define STEER_INTEGRAL_MAX        60.0f
