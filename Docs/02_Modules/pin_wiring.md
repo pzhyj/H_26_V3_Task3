@@ -131,29 +131,39 @@
 GPIOA:
   PA8  = PWMA (TIMA0 CCP0)    ← 电机
   PA9  = PWMB (TIMA0 CCP1)    ← 电机
+  PA10 = I2C0 SDA / MPU6050   ← 陀螺仪
+  PA11 = I2C0 SCL / MPU6050   ← 陀螺仪
   PA12 = TB6612 STBY          ← 电机
-  PA14 = 灰度 AD0             ← 预留
-  PA15 = 灰度 AD1             ← 预留
-  PA16 = 灰度 AD2             ← 预留
-  PA17 = 灰度 OUT             ← 预留
+  PA14 = 灰度 AD0             ← 使用
+  PA15 = 灰度 AD1             ← 使用
+  PA16 = 灰度 AD2             ← 使用
+  PA17 = 灰度 OUT             ← 使用
   PA19 = SWDIO                ← 调试 ⚠
   PA20 = SWCLK                ← 调试 ⚠
-  PA26 = 编码器B B相          ← 新增
-  PA27 = 编码器B A相(中断)    ← 新增
-  PA28 = 编码器A B相          ← 新增
-  PA31 = 编码器A A相(中断)    ← 新增
+  PA21 = K230 UART2 TX (v3.0) ← 新增
+  PA22 = K230 UART2 RX (v3.0) ← 新增
+  PA25 = 编码器A A相(中断)    ← 使用
+  PA26 = 编码器B B相          ← 使用
+  PA27 = MPU6050 INT(中断)    ← 使用
+  PA28 = 编码器A B相          ← 使用
+  PA29 = 步进STEP1 (v3.0)     ← 新增
+  PA30 = 步进ENC_A (v3.0)     ← 新增
+  PA31 = 编码器B A相(中断)    ← 使用
 
 GPIOB:
+  PB0  = 步进ENC_B (v3.0)       ← 新增
   PB4  = TB6612 AIN1          ← 电机
   PB5  = TB6612 AIN2          ← 电机
   PB6  = TB6612 BIN1          ← 电机
   PB7  = TB6612 BIN2          ← 电机
-  PB8  = LCD MOSI (SPI1)      ← 预留
-  PB9  = LCD SCK  (SPI1)      ← 预留
-  PB10 = LCD RES               ← 预留
-  PB11 = LCD DC                ← 预留
-  PB14 = LCD CS                ← 预留
-  PB21 = 按键                  ← 预留
+  PB8  = LCD MOSI (SPI1)      ← 使用
+  PB9  = LCD SCK  (SPI1)      ← 使用
+  PB10 = LCD RES               ← 使用
+  PB11 = LCD DC                ← 使用
+  PB14 = LCD CS                ← 使用
+  PB15 = 步进DIR1 (v3.0)       ← 新增
+  PB16 = 步进EN1  (v3.0)       ← 新增
+  PB21 = 按键                  ← 使用
   PB22 = 板载 LED              ← 使用
-  PB26 = LCD BLK               ← 预留
+  PB26 = LCD BLK               ← 使用
 ```

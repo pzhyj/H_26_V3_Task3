@@ -53,23 +53,23 @@
 | —       | PA18    | —      | (空闲)      | —    | —              | —                              |
 | 3        | PA19    | —      | SWDIO       | Bidir | DEBUGSS         | ⚠️ SWD调试,**禁止占用** |
 | 5        | PA20    | —      | SWCLK       | In    | DEBUGSS         | ⚠️ SWD调试,**禁止占用** |
-| —       | PA21    | —      | (空闲)      | —    | —              | —                              |
-| —       | PA22    | —      | (空闲)      | —    | —              | —                              |
+| —       | PA21    | —      | UART2_TX    | Out   | UART2 TX        | K230视觉模块发送 (v3.0新增)      |
+| —       | PA22    | —      | UART2_RX    | In    | UART2 RX        | K230视觉模块接收 (v3.0新增)      |
 | —       | PA23    | —      | (空闲)      | —    | —              | —                              |
 | —       | PA24    | —      | (空闲)      | —    | —              | —                              |
 | —       | PA25    | —      | (空闲)      | —    | —              | —                              |
 | 62       | PA26    | PINCM59 | Encoder_B_B | In    | GPIO (只读)     | 电机B B相 (方向检测)            |
 | 63       | PA27    | PINCM60 | Encoder_B_A | In    | GPIO INT (BOTH) | 电机B A相 (脉冲中断)            |
 | 61       | PA28    | PINCM3  | Encoder_A_B | In    | GPIO (只读)     | 电机A B相 (方向检测)            |
-| —       | PA29    | —      | (空闲)      | —    | —              | —                              |
-| —       | PA30    | —      | (空闲)      | —    | —              | —                              |
+| —       | PA29    | —      | STEP1       | Out   | GPIO+TIMG6 ISR  | 步进电机STEP脉冲 (v3.0新增)     |
+| —       | PA30    | —      | ENC_A       | In    | GPIO INT (BOTH) | 步进编码器A相 (v3.0新增)        |
 | 60       | PA31    | PINCM6  | Encoder_A_A | In    | GPIO INT (BOTH) | 电机A A相 (脉冲中断)            |
 
 ### GPIOB (Port B)
 
 | 芯片引脚 | MCU引脚 | IOMUX   | 信号名称 | 方向         | 外设/复用 | 用途              |
 | -------- | ------- | ------- | -------- | ------------ | --------- | ----------------- |
-| —       | PB0     | —      | (空闲)   | —           | —        | —                |
+| —       | PB0     | —      | ENC_B     | In          | GPIO      | 步进编码器B相 (v3.0新增) |
 | —       | PB1     | —      | (空闲)   | —           | —        | —                |
 | —       | PB2     | —      | (空闲)   | —           | —        | —                |
 | —       | PB3     | —      | (空闲)   | —           | —        | —                |
@@ -84,8 +84,8 @@
 | —       | PB12    | —      | (空闲)   | —           | —        | —                |
 | —       | PB13    | —      | (空闲)   | —           | —        | —                |
 | 8        | PB14    | PINCM31 | LCD_CS   | Out          | GPIO      | ST7735S 片选      |
-| —       | PB15    | —      | (空闲)   | —           | —        | —                |
-| —       | PB16    | —      | (空闲)   | —           | —        | —                |
+| —       | PB15    | —      | DIR1      | Out         | GPIO      | 步进电机方向 (v3.0新增) |
+| —       | PB16    | —      | EN1       | Out         | GPIO      | 步进电机使能 (v3.0新增) |
 | —       | PB17    | —      | (空闲)   | —           | —        | —                |
 | —       | PB18    | —      | (空闲)   | —           | —        | —                |
 | —       | PB19    | —      | (空闲)   | —           | —        | —                |
@@ -186,6 +186,9 @@ SYSOSC (32MHz, 内部工厂校准)
 | **GROUP1** (GPIOA) | PB21   | KEY           | 上升沿 (Rising)     | 低     | 按键检测      | `GROUP1_IRQHandler` (可选) |
 | I2C0_INT                 | I2C0   | —            | 内部                | 中     | I2C传输完成   | `I2C0_IRQHandler`          |
 | UART0_INT                | UART0  | —            | 内部                | 低     | 串口收发      | `UART0_IRQHandler` (可选)  |
+| **TIMG6_INT**       | TIMG6  | —            | 定时器归零           | 3      | 步进STEP脉冲   | `TIMG6_IRQHandler` (v3.0新增) |
+| **UART2_INT**       | UART2  | —            | RX FIFO阈值中断      | 4      | K230数据接收   | `UART2_IRQHandler` (v3.0新增) |
+| **GROUP1 (GPIOA)**  | PA30   | 步进ENC_A    | 双边沿 (Both Edges)  | 1      | MS42CG编码器    | `GROUP1_IRQHandler` (v3.0新增) |
 
 > ⚠️ **重要:** GROUP1 中断 (GPIOA) 是共享中断向量。所有GPIOA引脚的中断都进入同一个 `GROUP1_IRQHandler`，需要在 ISR 内通过 `DL_Interrupt_getPendingGroupIIDX()` 区分来源。
 
@@ -196,7 +199,9 @@ SYSOSC (32MHz, 内部工厂校准)
 | 0 (最高) | SysTick        | 延时精度                |
 | 1        | GROUP1 (GPIOA) | 编码器脉冲不能丢        |
 | 2        | I2C0           | MPU6050 DMP 数据 @200Hz |
-| 3 (最低) | UART0          | 调试输出, 非实时        |
+| 3        | TIMG6          | 步进电机STEP脉冲        |
+| 4        | UART2          | K230球位置数据接收      |
+| 5 (最低) | UART0          | 调试输出, 非实时        |
 
 ---
 
@@ -376,6 +381,59 @@ SYSOSC (32MHz, 内部工厂校准)
 > **USB-TTL 模块连接:** TX(PA10)→模块RX, RX(PA11)→模块TX, GND→GND
 > **波特率:** 115200, 8N1
 
+### 4.9 MS42CG步进电机 + D36A驱动模块 (v3.0新增)
+
+| D36A 引脚 | 芯片引脚 | MCU 引脚 | 信号类型 | 说明 |
+| --------- | -------- | -------- | -------- | ---- |
+| STEP1+    | —       | PA29     | GPIO输出+TIMG6 ISR | 步进脉冲, 频率可变 |
+| DIR1+     | —       | PB15     | GPIO输出 | 方向控制 (H=CW) |
+| EN1+      | —       | PB16     | GPIO输出 | 使能 (L=使能, H=禁用) |
+| STEP1-/DIR1-/EN1- | — | GND      | — | 共阳极接法, 并接到GND |
+| VCC       | —       | 11V~12V  | 电源 | 电机功率电源 |
+| GND       | —       | GND      | 电源 | 共地 |
+
+**MS42CG编码器 (6针排线, 单端输出):**
+
+| Pin | 信号 | MCU引脚 | 说明 |
+| --- | ---- | ------- | ---- |
+| 1 | GND | GND | 编码器地, 共地 |
+| 2 | Z | (可选) | 索引信号, 每圈1脉冲, Task3暂不接 |
+| 3 | PWM | (空) | 绝对角度PWM, Task3不使用 |
+| 4 | B | PB0 | B相方向判断 (GPIO输入) |
+| 5 | A | PA30 | A相脉冲信号 (GPIO双边沿中断) |
+| 6 | VCC | 5V | 编码器供电 (5V) |
+
+**步进电机参数 (16细分, D36A DIP开关设置):**
+
+| 参数 | 值 | 说明 |
+| ---- | -- | ---- |
+| 步距角 | 1.8° | 整步 |
+| 每圈步数 | 3200 | 16细分 |
+| 最大速度 | 50000 step/s | ≈15.6 rps |
+| 编码器PPR | 待标定 | MS42CG内置增量编码器 |
+
+### 4.10 K230视觉模块 — UART2通信 (v3.0新增)
+
+| K230 引脚 | MCU 引脚 | 信号类型 | 说明 |
+| --------- | -------- | -------- | ---- |
+| TX        | PA22     | UART2 RX | 球位置数据接收 |
+| RX        | PA21     | UART2 TX | 控制命令发送 |
+| GND       | GND      | 电源 | 共地 |
+
+**UART2配置:**
+
+| 参数 | 值 |
+| ---- | -- |
+| 波特率 | 921600 |
+| 数据位 | 8 |
+| 停止位 | 1 |
+| 校验 | 无 |
+| 协议 | 文本帧, '\n'结尾 |
+| 帧格式 | "BALL:+xx.x,+yy.y\r\n" |
+| 球位置范围 | ±300mm |
+
+> **注意:** K230模块功耗高(3~5W), 需从LM2596 5V输出独立供电, 不可从MSPM0板载3.3V取电。
+
 ---
 
 ## 五、电源分配表
@@ -408,17 +466,17 @@ SYSOSC (32MHz, 内部工厂校准)
 
 ## 六、引脚占用汇总
 
-### GPIOA 占用: 15/32 (47%)
+### GPIOA 占用: 18/32 (56%)
 
 | 编号 | 引脚       | 用途        |
 | ---- | ---------- | ----------- |
-| PA0  | I2C_SDA    | MPU6050     |
-| PA1  | I2C_SCL    | MPU6050     |
-| PA7  | INT        | MPU6050 DMP |
+| PA0  | I2C_SDA    | MPU6050 (备用) |
+| PA1  | I2C_SCL    | MPU6050 (备用) |
+| PA7  | (空闲)     | — |
 | PA8  | TIMA0_CCP0 | Motor A PWM |
 | PA9  | TIMA0_CCP1 | Motor B PWM |
-| PA10 | UART0_TX   | 调试串口    |
-| PA11 | UART0_RX   | 调试串口    |
+| PA10 | I2C0_SDA   | MPU6050     |
+| PA11 | I2C0_SCL   | MPU6050     |
 | PA12 | GPIO       | TB6612 STBY |
 | PA14 | GPIO       | 灰度 AD0    |
 | PA15 | GPIO       | 灰度 AD1    |
@@ -426,15 +484,21 @@ SYSOSC (32MHz, 内部工厂校准)
 | PA17 | GPIO       | 灰度 OUT    |
 | PA19 | SWDIO      | ⚠️ 调试   |
 | PA20 | SWCLK      | ⚠️ 调试   |
+| PA21 | UART2_TX   | K230 TX (v3.0) |
+| PA22 | UART2_RX   | K230 RX (v3.0) |
+| PA25 | GPIO INT   | 编码器A A相 |
 | PA26 | GPIO       | 编码器B B相 |
-| PA27 | GPIO INT   | 编码器B A相 |
+| PA27 | GPIO INT   | MPU6050 INT |
 | PA28 | GPIO       | 编码器A B相 |
-| PA31 | GPIO INT   | 编码器A A相 |
+| PA29 | GPIO+TIMG6 | 步进STEP1 (v3.0) |
+| PA30 | GPIO INT   | 步进ENC_A (v3.0) |
+| PA31 | GPIO INT   | 编码器B A相 |
 
-### GPIOB 占用: 10/32 (31%)
+### GPIOB 占用: 13/32 (41%)
 
 | 编号 | 引脚      | 用途        |
 | ---- | --------- | ----------- |
+| PB0  | GPIO      | 步进ENC_B (v3.0) |
 | PB4  | GPIO      | Motor A IN1 |
 | PB5  | GPIO      | Motor A IN2 |
 | PB6  | GPIO      | Motor B IN1 |
@@ -444,11 +508,13 @@ SYSOSC (32MHz, 内部工厂校准)
 | PB10 | GPIO      | LCD RES     |
 | PB11 | GPIO      | LCD DC      |
 | PB14 | GPIO      | LCD CS      |
+| PB15 | GPIO      | 步进DIR1 (v3.0) |
+| PB16 | GPIO      | 步进EN1 (v3.0) |
 | PB21 | GPIO INT  | KEY 按键    |
 | PB22 | GPIO      | LED         |
 | PB26 | GPIO      | LCD BLK     |
 
-### 总计: 25/64 引脚已使用 (含 SWD 2个), **39 引脚空闲可用**
+### 总计: 31/64 引脚已使用 (含 SWD 2个), **33 引脚空闲可用**
 
 ---
 
@@ -457,12 +523,12 @@ SYSOSC (32MHz, 内部工厂校准)
 以下引脚未使用，可供将来扩展：
 
 **GPIOA 空闲:**
-PA2, PA3, PA4, PA5, PA6, PA13, PA18, PA21, PA22, PA23, PA24, PA25, PA29, PA30
-(14个)
+PA2, PA3, PA4, PA5, PA6, PA7, PA13, PA18, PA23, PA24
+(10个)
 
 **GPIOB 空闲:**
-PB0~3, PB12~13, PB15~20, PB23~25, PB27~31
-(25个)
+PB1~3, PB12~13, PB17~20, PB23~25, PB27~31
+(19个)
 
 **将来可扩展:**
 

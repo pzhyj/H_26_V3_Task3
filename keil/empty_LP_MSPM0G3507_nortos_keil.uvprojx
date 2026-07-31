@@ -514,6 +514,26 @@
               <FileType>5</FileType>
               <FilePath>..\Control\steer_controller.h</FilePath>
             </File>
+            <File>
+              <FileName>k230_vision.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\BSP\k230_vision.c</FilePath>
+            </File>
+            <File>
+              <FileName>stepper.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\BSP\stepper.c</FilePath>
+            </File>
+            <File>
+              <FileName>mode_balance.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Mode\mode_balance.c</FilePath>
+            </File>
+            <File>
+              <FileName>balance_controller.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Control\balance_controller.c</FilePath>
+            </File>
           </Files>
         </Group>
       </Groups>

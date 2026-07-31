@@ -34,6 +34,8 @@
 #include "BSP/grayscale.h"
 #include "BSP/mpu6050.h"
 #include "BSP/key.h"
+#include "BSP/stepper.h"          /* 步进电机驱动 (MS42CG + D36A) */
+#include "BSP/k230_vision.h"      /* K230视觉模块 (UART2球位置检测) */
 #include "Mode/mode_manager.h"
 #include "Mode/mode_common.h"
 
@@ -47,6 +49,9 @@ volatile uint32_t g_sys_time_ms = 0;
 /* 编码器脉冲计数器 (由 GROUP1 ISR 更新, main 循环消费后清零) */
 volatile int32_t g_enc_left_pulses  = 0;  /* Motor A / 左轮 */
 volatile int32_t g_enc_right_pulses = 0;  /* Motor B / 右轮 */
+
+/* 步进电机编码器脉冲 (由 GROUP1 ISR 更新, v3.0新增) */
+volatile int32_t g_stepper_enc_pulses = 0;
 
 /* 编码器增量 (由 main 循环每 10ms 快照, 模式层消费) */
 volatile int32_t g_enc_left_delta  = 0;
@@ -93,9 +98,12 @@ void GROUP1_IRQHandler(void)
 {
     uint32_t pending;
 
-    /* ---- 读取所有已使能的中断挂起状态 ---- */
+    /* ---- 读取所有已使能的中断挂起状态 ----
+     * 包含: PA25(编码器A_A), PA26(编码器B_A), PA27(MPU6050 INT),
+     *       PA30(步进编码器A, v3.0新增) */
     pending = DL_GPIO_getEnabledInterruptStatus(GPIOA,
-        MPU6050_INT_PIN_PIN | ENCODER_A_PIN | ENCODER_B_PIN);
+        MPU6050_INT_PIN_PIN | ENCODER_A_PIN | ENCODER_B_PIN
+        | STEPPER_ENC_A_PIN);
 
     /* ---- 编码器优先 (快速路径): 必须在 Read_DMP 之前处理 ----
      * ⚠️ Read_DMP 通过 I2C 读取 DMP FIFO, 耗时较长。
@@ -111,6 +119,14 @@ void GROUP1_IRQHandler(void)
     if (pending & ENCODER_B_PIN) {
         g_enc_right_pulses++;
         DL_GPIO_clearInterruptStatus(GPIOA, ENCODER_B_PIN);
+    }
+
+    /* ---- PA30: 步进电机编码器A相 (v3.0新增) ----
+     * 双边沿计数, 暂存到 stepper 模块的全局变量中 */
+    if (pending & STEPPER_ENC_A_PIN) {
+        extern volatile int32_t g_stepper_enc_pulses;
+        g_stepper_enc_pulses++;
+        DL_GPIO_clearInterruptStatus(GPIOA, STEPPER_ENC_A_PIN);
     }
 
     /* ---- PA27: MPU6050 DMP 数据就绪 (下降沿, 慢速路径) ---- */
@@ -215,16 +231,27 @@ static void System_Init(void)
     LCD_ShowString(0, 96, "Key: OK", GREEN, BLACK);
     delay_ms(100);
 
+    /* ---- 步进电机初始化 (MS42CG + D36A) ---- */
+    Stepper_Init();
+    LCD_ShowString(0, 112, "Stepper: OK", GREEN, BLACK);
+    delay_ms(100);
+
+    /* ---- K230视觉模块初始化 (UART2 @921600) ---- */
+    K230_Init();
+    LCD_ShowString(0, 128, "K230: OK", GREEN, BLACK);
+    delay_ms(100);
+
     /* ---- 模式管理器 ---- */
     ModeMgr_Init();
 
     /* ---- 启动画面 ---- */
     LCD_Clear(BLACK);
-    LCD_ShowString(0, 32, " SMART CAR V1.0 ", WHITE, BLACK);
+    LCD_ShowString(0, 32, " SMART CAR V2.0 ", WHITE, BLACK);
     LCD_ShowString(0, 56, " MSPM0G3507 80MHz", WHITE, BLACK);
     LCD_ShowString(0, 80, " H-Task2: LAP  ", WHITE, BLACK);
-    LCD_ShowString(0, 96, " <=20s | <=2cm ", WHITE, BLACK);
-    LCD_ShowString(0, 120, " Press KEY start ", YELLOW, BLACK);
+    LCD_ShowString(0, 96, " H-Task3: BAL  ", WHITE, BLACK);
+    LCD_ShowString(0, 112, " <=5s | <=1cm  ", WHITE, BLACK);
+    LCD_ShowString(0, 128, " Press KEY start ", YELLOW, BLACK);
     delay_ms(1000);
 
     LCD_Clear(WHITE);
@@ -262,6 +289,12 @@ int main(void)
 
         /* ---- 1. 传感器采集 ---- */
         Sensor_Update();
+
+        /* ---- 1b. K230视觉数据轮询 (UART2接收解析) ---- */
+        K230_Poll(g_sys_time_ms);
+
+        /* ---- 1c. 步进电机状态更新 (位置模式加减速) ---- */
+        Stepper_Update(10);  /* 10ms周期 */
 
         /* ---- 2. 编码器脉冲消费 (原子快照 → 清零 → 存到 delta) ---- */
         __disable_irq();

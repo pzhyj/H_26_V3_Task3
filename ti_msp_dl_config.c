@@ -18,9 +18,11 @@ SYSCONFIG_WEAK void SYSCFG_DL_init(void)
     /* Module-Specific Initializations */
     SYSCFG_DL_SYSCTL_init();
     SYSCFG_DL_I2C_0_init();
-    /* UART已移除 - PA10/PA11用于I2C0 */
+    /* UART0已移除 - PA10/PA11用于I2C0 */
+    SYSCFG_DL_UART_2_init();     /* K230视觉模块 UART2 @921600 */
     SYSCFG_DL_SYSTICK_init();
     SYSCFG_DL_PWM_MOTOR_init();
+    /* 注: TIMG6步进电机定时器在 BSP/stepper.c 的 Stepper_Init() 中初始化 */
 }
 
 SYSCONFIG_WEAK void SYSCFG_DL_initPower(void)
@@ -28,14 +30,34 @@ SYSCONFIG_WEAK void SYSCFG_DL_initPower(void)
     DL_GPIO_reset(GPIOA);
     DL_GPIO_reset(GPIOB);
     DL_Timer_reset(PWM_MOTOR_INST);
+    DL_Timer_reset(STEPPER_TIMER_INST);
     DL_I2C_reset(I2C_0_INST);
     DL_UART_Main_reset(UART_0_INST);
+    DL_UART_Main_reset(UART_2_INST);
 
     DL_GPIO_enablePower(GPIOA);
     DL_GPIO_enablePower(GPIOB);
+
+    /* ⚠️ 步进电机安全状态 — 必须在任何其他初始化之前设置!
+     * 复位后GPIO为高阻态, PA29(STEP)/PB15(DIR)/PB16(EN)浮空会导致:
+     *   D36A驱动模块输入端感应噪声 → EN误判为低 → STEP收到乱脉冲
+     *   → 电机在复位窗口内剧烈抖动
+     * 此处第一时间将引脚拉到安全电平, 窗口压缩到微秒级 */
+    DL_GPIO_initDigitalOutput(STEPPER_STEP_IOMUX);   /* PA29 */
+    DL_GPIO_initDigitalOutput(STEPPER_DIR_IOMUX);    /* PB15 */
+    DL_GPIO_initDigitalOutput(STEPPER_EN_IOMUX);     /* PB16 */
+    DL_GPIO_clearPins(STEPPER_STEP_PORT, STEPPER_STEP_PIN);  /* STEP=0 */
+    DL_GPIO_clearPins(STEPPER_DIR_PORT, STEPPER_DIR_PIN);    /* DIR=0  */
+    DL_GPIO_setPins(STEPPER_EN_PORT, STEPPER_EN_PIN);        /* EN=1 禁用! */
+    DL_GPIO_enableOutput(STEPPER_STEP_PORT, STEPPER_STEP_PIN);
+    DL_GPIO_enableOutput(STEPPER_DIR_PORT, STEPPER_DIR_PIN);
+    DL_GPIO_enableOutput(STEPPER_EN_PORT, STEPPER_EN_PIN);
+
     DL_Timer_enablePower(PWM_MOTOR_INST);
+    DL_Timer_enablePower(STEPPER_TIMER_INST);
     DL_I2C_enablePower(I2C_0_INST);
     DL_UART_Main_enablePower(UART_0_INST);
+    DL_UART_Main_enablePower(UART_2_INST);
 
     delay_cycles(POWER_STARTUP_DELAY);
 }
@@ -132,6 +154,40 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
         ENCODER_A_PIN | ENCODER_B_PIN);
     DL_GPIO_enableInterrupt(ENCODER_A_PORT,
         ENCODER_A_PIN | ENCODER_B_PIN);
+
+    /* ---- UART2 K230视觉模块 (PA21=TX, PA22=RX) ---- */
+    DL_GPIO_initPeripheralOutputFunction(
+        GPIO_UART_2_IOMUX_TX, GPIO_UART_2_IOMUX_TX_FUNC);
+    DL_GPIO_initPeripheralInputFunctionFeatures(GPIO_UART_2_IOMUX_RX,
+        GPIO_UART_2_IOMUX_RX_FUNC, DL_GPIO_INVERSION_DISABLE,
+        DL_GPIO_RESISTOR_NONE, DL_GPIO_HYSTERESIS_DISABLE,
+        DL_GPIO_WAKEUP_DISABLE);
+    DL_GPIO_enableHiZ(GPIO_UART_2_IOMUX_RX);
+
+    /* ---- 步进电机 STEP/DIR/EN (PA29=STEP, PB15=DIR, PB16=EN) ----
+     * STEP初始低电平, DIR初始低(正方向), EN初始高(禁用, 待Stepper_Init使能) */
+    DL_GPIO_initDigitalOutput(STEPPER_STEP_IOMUX);
+    DL_GPIO_initDigitalOutput(STEPPER_DIR_IOMUX);
+    DL_GPIO_initDigitalOutput(STEPPER_EN_IOMUX);
+    DL_GPIO_clearPins(STEPPER_STEP_PORT, STEPPER_STEP_PIN);
+    DL_GPIO_clearPins(STEPPER_DIR_PORT, STEPPER_DIR_PIN);
+    DL_GPIO_setPins(STEPPER_EN_PORT, STEPPER_EN_PIN);     /* EN高=禁用 */
+    DL_GPIO_enableOutput(STEPPER_STEP_PORT, STEPPER_STEP_PIN);
+    DL_GPIO_enableOutput(STEPPER_DIR_PORT, STEPPER_DIR_PIN);
+    DL_GPIO_enableOutput(STEPPER_EN_PORT, STEPPER_EN_PIN);
+
+    /* ---- 步进电机编码器 (PA30=A相, PB0=B相) ----
+     * A相: 输入+上拉+双边沿中断, B相: 仅输入(方向判断) */
+    DL_GPIO_initDigitalInputFeatures(STEPPER_ENC_A_IOMUX,
+        DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
+        DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
+    DL_GPIO_initDigitalInputFeatures(STEPPER_ENC_B_IOMUX,
+        DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
+        DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
+    DL_GPIO_setUpperPinsPolarity(STEPPER_ENC_A_PORT,
+        DL_GPIO_PIN_30_EDGE_RISE_FALL);
+    DL_GPIO_clearInterruptStatus(STEPPER_ENC_A_PORT, STEPPER_ENC_A_PIN);
+    DL_GPIO_enableInterrupt(STEPPER_ENC_A_PORT, STEPPER_ENC_A_PIN);
 }
 
 /* ============================================================================
@@ -219,6 +275,39 @@ SYSCONFIG_WEAK void SYSCFG_DL_UART_0_init(void)
     DL_UART_Main_setTXFIFOThreshold(UART_0_INST, DL_UART_TX_FIFO_LEVEL_1_2_EMPTY);
 
     DL_UART_Main_enable(UART_0_INST);
+}
+
+/* ============================================================================
+ *  UART2 — 921600 8N1 — K230视觉模块通信
+ * ============================================================================ */
+static const DL_UART_Main_ClockConfig gUART_2ClockConfig = {
+    .clockSel    = DL_UART_MAIN_CLOCK_BUSCLK,
+    .divideRatio = DL_UART_MAIN_CLOCK_DIVIDE_RATIO_1
+};
+static const DL_UART_Main_Config gUART_2Config = {
+    .mode        = DL_UART_MAIN_MODE_NORMAL,
+    .direction   = DL_UART_MAIN_DIRECTION_TX_RX,
+    .flowControl = DL_UART_MAIN_FLOW_CONTROL_NONE,
+    .parity      = DL_UART_MAIN_PARITY_NONE,
+    .wordLength  = DL_UART_MAIN_WORD_LENGTH_8_BITS,
+    .stopBits    = DL_UART_MAIN_STOP_BITS_ONE
+};
+SYSCONFIG_WEAK void SYSCFG_DL_UART_2_init(void)
+{
+    DL_UART_Main_setClockConfig(UART_2_INST,
+        (DL_UART_Main_ClockConfig *) &gUART_2ClockConfig);
+    DL_UART_Main_init(UART_2_INST, (DL_UART_Main_Config *) &gUART_2Config);
+    DL_UART_Main_setOversampling(UART_2_INST, DL_UART_OVERSAMPLING_RATE_16X);
+    DL_UART_Main_setBaudRateDivisor(UART_2_INST,
+        UART_2_IBRD_40_MHZ_921600_BAUD, UART_2_FBRD_40_MHZ_921600_BAUD);
+
+    DL_UART_Main_enableFIFOs(UART_2_INST);
+    DL_UART_Main_setRXFIFOThreshold(UART_2_INST,
+        DL_UART_RX_FIFO_LEVEL_ONE_ENTRY);
+    DL_UART_Main_setTXFIFOThreshold(UART_2_INST,
+        DL_UART_TX_FIFO_LEVEL_1_2_EMPTY);
+
+    DL_UART_Main_enable(UART_2_INST);
 }
 
 /* ============================================================================

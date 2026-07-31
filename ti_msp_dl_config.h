@@ -219,6 +219,66 @@ extern "C" {
 #define ENCODER_A_PIN_EDGE                           DL_GPIO_PIN_25_EDGE_RISE_FALL
 #define ENCODER_B_PIN_EDGE                           DL_GPIO_PIN_26_EDGE_RISE_FALL
 
+/* ============================================================================
+ *  UART_2 — K230视觉模块通信串口 (UART2, 921600 baud, 8N1)
+ * ============================================================================
+ * K230 TX → PA22(UART2 RX), K230 RX ← PA21(UART2 TX)
+ * 高波特率降低视觉数据传输延迟, 提高控球响应速度
+ */
+#define UART_2_INST                                                        UART2
+#define UART_2_INST_FREQUENCY                                           40000000
+#define UART_2_INST_IRQHandler                                  UART2_IRQHandler
+#define UART_2_INST_INT_IRQN                                      UART2_INT_IRQn
+#define GPIO_UART_2_RX_PORT                                                GPIOA
+#define GPIO_UART_2_TX_PORT                                                GPIOA
+#define GPIO_UART_2_RX_PIN                                        DL_GPIO_PIN_22
+#define GPIO_UART_2_TX_PIN                                        DL_GPIO_PIN_21
+#define GPIO_UART_2_IOMUX_RX                                     (IOMUX_PINCM44)
+#define GPIO_UART_2_IOMUX_TX                                     (IOMUX_PINCM43)
+#define GPIO_UART_2_IOMUX_RX_FUNC                      IOMUX_PINCM44_PF_UART2_RX
+#define GPIO_UART_2_IOMUX_TX_FUNC                      IOMUX_PINCM43_PF_UART2_TX
+#define UART_2_BAUD_RATE                                                (921600)
+#define UART_2_IBRD_40_MHZ_921600_BAUD                                       (2)
+#define UART_2_FBRD_40_MHZ_921600_BAUD                                      (46)
+
+/* ============================================================================
+ *  STEPPER — MS42CG步进电机控制 (TIMG6定时器中断 + GPIO)
+ * ============================================================================
+ * STEP1: PA29(PINCM4) — TIMG6 ISR中翻转, 接D36A STEP+
+ * DIR1:  PB15(PINCM32) — 方向控制, 接D36A DIR+
+ * EN1:   PB16(PINCM33) — 使能控制(低有效), 接D36A EN+
+ * TIMG6: 32位通用定时器, 可变周期中断产生STEP脉冲序列
+ */
+#define STEPPER_STEP_PORT                                                GPIOA
+#define STEPPER_STEP_PIN                                         DL_GPIO_PIN_29
+#define STEPPER_STEP_IOMUX                                       IOMUX_PINCM4
+
+#define STEPPER_DIR_PORT                                                 GPIOB
+#define STEPPER_DIR_PIN                                          DL_GPIO_PIN_15
+#define STEPPER_DIR_IOMUX                                       IOMUX_PINCM32
+
+#define STEPPER_EN_PORT                                                  GPIOB
+#define STEPPER_EN_PIN                                           DL_GPIO_PIN_16
+#define STEPPER_EN_IOMUX                                        IOMUX_PINCM33
+
+#define STEPPER_TIMER_INST                                               TIMG6
+#define STEPPER_TIMER_IRQHandler                                TIMG6_IRQHandler
+#define STEPPER_TIMER_INT_IRQN                                    TIMG6_INT_IRQn
+
+/* ============================================================================
+ *  STEPPER_ENCODER — MS42CG步进电机编码器 (可选, 闭环反馈)
+ * ============================================================================
+ * ENC_A: PA30(PINCM5) — A相脉冲, GPIO双边沿中断计数
+ * ENC_B: PB0(PINCM12) — B相方向判断, GPIO只读
+ */
+#define STEPPER_ENC_A_PORT                                               GPIOA
+#define STEPPER_ENC_A_PIN                                        DL_GPIO_PIN_30
+#define STEPPER_ENC_A_IOMUX                                      IOMUX_PINCM5
+
+#define STEPPER_ENC_B_PORT                                               GPIOB
+#define STEPPER_ENC_B_PIN                                         DL_GPIO_PIN_0
+#define STEPPER_ENC_B_IOMUX                                     IOMUX_PINCM12
+
 /* clang-format on */
 
 /* ============================================================================
@@ -230,6 +290,7 @@ void SYSCFG_DL_GPIO_init(void);
 void SYSCFG_DL_SYSCTL_init(void);
 void SYSCFG_DL_I2C_0_init(void);
 void SYSCFG_DL_UART_0_init(void);
+void SYSCFG_DL_UART_2_init(void);
 void SYSCFG_DL_SYSTICK_init(void);
 void SYSCFG_DL_PWM_MOTOR_init(void);
 

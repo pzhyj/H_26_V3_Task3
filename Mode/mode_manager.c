@@ -11,11 +11,15 @@
 extern const ModeInterface mode_idle;
 extern const ModeInterface mode_straight;
 extern const ModeInterface mode_line_track;
+extern const ModeInterface mode_balance;
+extern const ModeInterface mode_stepper_test;
 
 static const ModeInterface *g_modes[MODE_COUNT] = {
     &mode_idle,              /* M0: 待机仪表盘 */
     &mode_straight,          /* M1: 直线行驶 */
     &mode_line_track,        /* M2: 循线一圈 (H题Task2) */
+    &mode_balance,           /* M3: 静态控球 (H题Task3) */
+    &mode_stepper_test,      /* M4: 步进电机功能验证 */
 };
 
 static uint8_t g_running = 0;  /* 当前模式是否在运行 */
@@ -51,6 +55,39 @@ void ModeMgr_Init(void)
  */
 void ModeMgr_HandleKey(KeyEvent event)
 {
+    /* ---- M4步进电机测试模式: 特殊按键映射 ---- */
+    if (g_current_mode == MODE_STEPPER_TEST && g_running) {
+        extern void StepperTest_NextItem(void);
+        extern void StepperTest_PrevItem(void);
+
+        switch (event) {
+        case KEY_EVENT_SHORT:
+            StepperTest_NextItem();   /* 短按 → 下一个测试项 */
+            return;
+        case KEY_EVENT_LONG:
+            StepperTest_PrevItem();   /* 长按 → 上一个测试项 */
+            return;
+        case KEY_EVENT_DOUBLE:
+            /* 双击 → 紧急停止并退出到M0 */
+            g_modes[MODE_STEPPER_TEST]->stop();
+            Motor_Stop();
+            g_running = 0;
+            g_current_mode = MODE_IDLE;
+            g_modes[MODE_IDLE]->init();
+            return;
+        case KEY_EVENT_VERYLONG:
+            /* 超长按 → 切换到下一个模式 */
+            g_modes[g_current_mode]->stop();
+            Motor_Stop();
+            g_running = 0;
+            g_current_mode = (g_current_mode + 1) % MODE_COUNT;
+            g_modes[g_current_mode]->init();
+            return;
+        default:
+            return;
+        }
+    }
+
     switch (event) {
     case KEY_EVENT_SHORT:
         /* 短按: 启动/停止

@@ -4,3 +4,4 @@
 - [Git 工作流硬性规则](memory/hard-rule-git-workflow.md) — 改完auto_checkpoint、恢复上一版直接执行
 - [开发环境路径](memory/project-paths.md) — SDK/Keil/SysConfig绝对路径，不修改
 - [电赛导向交互原则](memory/learning-mode-competition.md) — 讲原理>给代码、中文注释、汇报模板
+- [Task3静态控球硬件配置](memory/task3-balance-hardware.md) — MS42CG步进电机+D36A+K230引脚分配与控制架构
